@@ -1,18 +1,17 @@
-import ollama
-from memory import initialize_memory, remember_fact, recall_fact
+from helper import ask_llm
+from memory import initialize_memory, remember_fact, recall_fact, add_todo, get_todos
 
 def main():
-    """
-    The main function to run the chat assistant.
-    """
+    """The main function to run the chat assistant."""
     
     # Initialize the memory database when the assistant starts
     initialize_memory()
-    
     print("Local AI Assistant activated. Type 'exit' to quit.")
     
+    # Store conversation history for each session
     messages = []
     
+    # Main interaction loop that runs until the user types 'exit'
     while True:
         # Get user input from the console
         user_input = input("You: ")
@@ -21,7 +20,13 @@ def main():
             break
         
         # -----------REMEMBER FACT HANDLING-----------
-        # Check if the user is giving a command to remember something
+        """
+            Check if the user is giving a command to remember something.
+            The expected format is: "Remember that [key] is [value]"
+            
+            For example: "Remember that my cat's name is Poki"
+            The assistant will store "my cat's name" as the key and "Poki" as the value in memory.
+        """
         if user_input.lower().startswith("remember that "):
             # Extract the content to be remembered
             content = user_input[len("remember that "):]
@@ -35,11 +40,16 @@ def main():
             except ValueError:
                 print("Assistant: I didn't understand. Please use the format: 'Remember that [key] is [value]'.")
 
-            # Skip the LLM chat for this turn and wait for the next input
             continue        
         
         # -----------RECALL FACT HANDLING-----------
-        # Extract the key the user is asking about
+        """
+            Extract the key the user is asking about. 
+            The expected format is: "What is [key]?"
+            
+            For example: "What is my cat's name?"
+            The assistant will look up "my cat's name" in memory and respond accordingly.
+        """
         if user_input.lower().startswith("what is "):
             key = user_input[len("what is "):].strip().replace("?", "")
             
@@ -47,30 +57,62 @@ def main():
             fact = recall_fact(key)
             
             if fact:
-                # If the fact exists, use it to answer the question
+                """
+                    If the fact exists, use it to answer the question.
+                    'system_prompt' is like a hidden instruction for the LLM.
+                """
                 system_prompt = f"you are a helpful assistant. You have a fact in your memory: '{key}' is '{fact}'. Use this fact to answer the user's questions."
                 
-                response = ollama.chat(
-                    model='llama3.2',
-                    messages=[
-                        {'role': 'system', 'content': system_prompt},
-                        {'role': 'user', 'content': user_input}
-                    ]
-                )
-                assistant_response = response['message']['content']
+                prompt_messages=[
+                    {'role': 'system', 'content': system_prompt},
+                    {'role': 'user', 'content': user_input}
+                ]
+                assistant_response = ask_llm(prompt_messages)
                 print(f"Assistant: {assistant_response}")
             else:
                 # If the fact does not exist, give a simple response
                 print(f"Assistant: I'm sorry, I don't have anything in my memory about '{key}'.")
                 
-            # Skip the normal chat logic for this run
             continue
-                        
+        
+        # -----------ADD A TO-DO HANDLING-----------
+        """
+            Check if the user is giving a command to add a to-do item.
+            The expected format is: "Add to-do: [task]"
+            
+            For example: "Add to-do: Buy groceries"
+            The assistant will store "Buy groceries" as a new task in the to-do list.
+        """
+        if user_input.lower().startswith("add to-do: "):
+            task = user_input[len("add to-do: "):].strip()
+            response_text = add_todo(task)
+            print(f"Assistant: {response_text}")
+            
+            continue
+        
+        # -----------SHOW TO-DO's HANDLING-----------
+        """
+            Check if the user is asking to see their to-do list.
+            The expected inputs are: "Show my to-dos" or "What are my to-dos?"
+        """
+        if user_input.lower() in ["show my to-dos", "what are my to-dos?"]:
+            tasks = get_todos()
+            if not tasks:
+                print("Assistant: Your to-do list is empty!")
+            else:
+                # Use the LLM to format the list nicely
+                task_list_str = "\n".join(f"- {task}" for task in tasks)
+                prompt = f"Here is a list of to-do items. Present them to the user in a clear and friendly way:\n{task_list_str}"
+                prompt_messages=[{'role': 'user', 'content': prompt}]
+                
+                assistant_response = ask_llm(prompt_messages)
+                print(f"Assistant: {assistant_response}")
+                
+            continue
+        
         messages.append({'role': 'user', 'content': user_input})
         
-        response = ollama.chat(model='llama3.2', messages=messages)
-        
-        assistant_response = response['message']['content']
+        assistant_response = ask_llm(messages)
         messages.append({'role': 'assistant', 'content': assistant_response})
         
         print(f"Assistant: {assistant_response}")
