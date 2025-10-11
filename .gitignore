@@ -1,0 +1,4 @@
+.vscode/
+__pycache__/
+assistant_memory.db
+venv/
