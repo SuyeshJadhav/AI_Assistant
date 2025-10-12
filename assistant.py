@@ -1,4 +1,4 @@
-from helper import ask_llm, classify_intent, extract_entities
+from helper import ask_llm, classify_intent
 from memory import initialize_memory, remember_fact, recall_fact, add_todo, get_todos
 
 def main():

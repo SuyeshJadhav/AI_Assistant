@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
-from helper import ask_llm, classify_intent, extract_entities, extract_main_subject
+from helper import analyse_fact_query, ask_llm, classify_intent
 from memory import initialize_memory, remember_fact, recall_fact, add_todo, get_todos
 
 initialize_memory()
@@ -27,12 +27,11 @@ def handle_chat(request: ChatRequest):
     """This is the main endpoint that processes user input.
 	It classifies intent, extracts entities, and returns a response.
 
-
 	Args:
-		request (ChatRequest): _description_
+		request (ChatRequest): The incoming chat request containing the user's message and conversation history.
 
 	Returns:
-		_type_: _description_
+		dict: A dictionary containing the assistant's response and the updated conversation history.
 	"""    
     user_input = request.message
     messages = request.history
@@ -41,31 +40,33 @@ def handle_chat(request: ChatRequest):
     intent = classify_intent(user_input)
     
     # Step 2: Act based on the classified intent.
-    if intent == "REMEMBER_FACT":
-        key = extract_main_subject(user_input)
-        entities = extract_entities(user_input) # Use this for 'value'
-        if key and "value" in entities:
-            value = entities['value']
-            response_text = remember_fact(key, value)
+    if "REMEMBER_FACT" in intent:
+        details = analyse_fact_query(user_input)
+        
+        if details.get("entity") and details.get("attribute") and details.get("value"):
+            response_text = remember_fact(details["entity"], details["attribute"], details["value"])
         else:
             response_text = "I understood you want to remember something, but I couldn't figure out exactly what."
     
-    elif intent == "RECALL_FACT":        
-        key_to_recall = extract_main_subject(user_input)
-        fact = recall_fact(key_to_recall)
+    elif "RECALL_FACT" in intent:
+        details = analyse_fact_query(user_input)
         
-        if fact:
-            response_text = f"I remember you told me that '{key_to_recall}' is '{fact}'."
+        if details.get("entity") and details.get("attribute"):
+            fact = recall_fact(details["entity"], details["attribute"])
+            if fact:
+                response_text = f"As far as I know, the {details['attribute']} of '{details['entity']}' is '{fact}'."
+            else:
+                response_text = f"I'm sorry, I don't have a memory about the {details['attribute']} of '{details['entity']}'."
         else:
-            response_text = f"I'm sorry, I don't have a memory of '{key_to_recall}'."
+            response_text = "I understood you were asking a question, but I couldn't figure out the subject."
     
-    elif intent == "ADD_TODO":
+    elif "ADD_TODO" in intent:
         response_text = "(TODO logic not implemented yet.)"
     
-    elif intent == "GET_TODOS":
+    elif "GET_TODOS" in intent:
         response_text = "(GET_TODOS logic not implemented yet.)"
     
-    elif intent == "CHAT":
+    elif "CHAT" in intent:
         messages.append({'role': 'user', 'content': user_input})
         assistant_response = ask_llm(messages)
         messages.append({'role': 'assistant', 'content': assistant_response})

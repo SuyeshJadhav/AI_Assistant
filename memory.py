@@ -1,5 +1,6 @@
 import sqlite3
 import datetime
+from helper import normalize_entity
 
 DB_FILE = 'assistant_memory.db'
 
@@ -13,9 +14,11 @@ def initialize_memory():
         cursor.execute('''
                     CREATE TABLE IF NOT EXISTS memory (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        key TEXT NOT NULL UNIQUE,
-                        value TEXT NOT NULL,
-                        created_at TIMESTAMP NOT NULL   
+                        entity TEXT NOT NULL, -- The main "thing"  (e.g. 'my car)
+                        attribute TEXT NOT NULL, -- A property of the thing (e.g. 'color')
+                        value TEXT NOT NULL, -- The value of the property (e.g. 'blue')
+                        created_at TIMESTAMP NOT NULL,
+                        UNIQUE(entity, attribute) -- Ensure we don't store the same property twice
                     )
                     ''')
         
@@ -29,17 +32,19 @@ def initialize_memory():
                     )
                     ''')
                 
-def remember_fact(key: str, value: str) -> str:
-    """Saves or updates a key-value fact in the 'memory' table.
+def remember_fact(entity: str, attribute: str, value: str) -> str:
+    """Saves or updates a structured fact (entity, attribute, value) in the 'memory' table.
 
     Args:
-        key (str): The key is basically 'what the user is referring to'.
-        value (str): The value is the information about what the user wants to remember.
+        entity (str): The main "thing" the user is referring to.
+        attribute (str): A property of the entity.
+        value (str): The value of the attribute.
     Returns:
         str: A confirmation message indicating the fact was remembered or an error message.
     """    
+    normalized_entity = normalize_entity(entity)
     
-    sql = "INSERT OR REPLACE INTO memory (key, value, created_at) VALUES (?, ?, ?)"
+    sql = "INSERT OR REPLACE INTO memory (entity, attribute, value, created_at) VALUES (?, ?, ?, ?)"
     timestamp = datetime.datetime.now()
     
     try:
@@ -47,25 +52,30 @@ def remember_fact(key: str, value: str) -> str:
             cursor = conn.cursor()
             # If already 'key' exists, update it; otherwise, insert a new record.
             # Using '?' placeholders to prevent SQL injection
-            cursor.execute(sql, (key.lower(), value, timestamp))
-        return f"Okay, I've remembered that '{key}' is '{value}'."
+            cursor.execute(sql, (normalized_entity, attribute.lower(), value, timestamp))
+        return f"Okay, I've remembered that '{attribute}' of '{entity}' is '{value}'."
     except sqlite3.Error as e:
         return f"Sorry, I had an error remembering that: {e}"
 
-def recall_fact(key: str) -> str | None:
-    """Retrieves a fact's value from the 'memory' table using its 'key'.
+def recall_fact(entity: str, attribute: str) -> str | None:
+    """Retrieves a fact's value by its entity and attribute from the 'memory' table.
+    For example, find the 'value' where entity = 'my car' and attribute = 'color'.
 
     Args:
-        key (str): The key or identifier for the fact to be recalled.
+        entity (str): The main "thing" the user is referring to.
+        attribute (str): A property of the entity.
 
     Returns:
-        str | None: The value associated with the key, or None if not found.
-    """    
-    sql = "SELECT value FROM memory WHERE key = ?"
+        str | None: The value associated with the entity and attribute, or None if not found.
+    """ 
+    
+    normalized_entity = normalize_entity(entity)
+    
+    sql = "SELECT value FROM memory WHERE entity = ? AND attribute = ?"
     
     with sqlite3.connect(DB_FILE) as conn:
         cursor = conn.cursor()
-        cursor.execute(sql, (key.lower(),))
+        cursor.execute(sql, (normalized_entity, attribute.lower()))
     
         # Fetch the first matching record
         result = cursor.fetchone()      
@@ -111,18 +121,22 @@ def get_todos() -> list[str]:
         return [row[0] for row in results]
 
 if __name__ == "__main__":
-    print("Testing memory module...")
+    print("Testing new memory module...")
     initialize_memory()
     
-    # Test remembering facts
-    print(remember_fact("my cat's name", "Zelda"))
-    print(remember_fact("my favorite color", "green"))
+    # Store a structured fact
+    print(remember_fact("my car", "color", "blue"))
+    print(remember_fact("my car", "make", "Toyota"))
     
-    # Test recalling facts
-    cat_name = recall_fact("my cat's name")
-    print(f"Recalling my cat's name: {cat_name}")
-    
-    car_name = recall_fact("my car's name")
-    print(f"Recalling my car's name: {car_name}")
+    # Recall the fact
+    color = recall_fact("my car", "color")
+    print(f"Recalling my car's color: {color}") # Should be 'blue'
+
+    make = recall_fact("my car", "make")
+    print(f"Recalling my car's make: {make}") # Should be 'Toyota'
+
+    engine = recall_fact("my car", "engine size")
+    print(f"Recalling my car's engine size: {engine}") # Should be None
+
     print("Test complete.")
     

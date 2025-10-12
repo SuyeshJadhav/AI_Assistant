@@ -49,61 +49,61 @@ def classify_intent(user_input: str) -> str:
     # .strip() removes any accidental whitespace from the LLM's response.
     return response.split('\n')[0].strip().strip('"').strip("'")
 
-def extract_entities(user_input: str) -> dict:
-    """Uses the LLM to extract key-value pairs from the user input as a JSON object.
-
-	Args:
-		user_input (str): The user's input text.
-
-	Returns:
-		dict: A dictionary containing the extracted entities with keys "key" and "value".
-	"""
-    
-    system_prompt = """
-    You are an entity extraction expert. From the user's text. extract the key and the value that they want to remember.
-    Respond in  ONLY a valid JSON object in the format {"key": "...", "value": "..."}.
-    Do not add any other text, explanations, or markdown.
-    
-    Example 1:
-    User: "remember that my cat's name is Poki"
-    {"key":"my cat's name", "value": "Poki"}
-    
-    Example 2:
-    User: "My birthday is on January 28th"
-    {"key": "my birthday", "value": "January 28th"}
-    """
-    
-    messages = [
-        {'role': 'system', 'content': system_prompt},
-        {'role': 'user', 'content': user_input}    
-    ]
-    
-    response = ask_llm(messages)
-    
-    # Try to parse the LLM's response as JSON.
-    try:
-        return json.loads(response)
-    except json.JSONDecodeError:
-        # If the LLM fails to return a valid JSON, return an empty dictionary.
-        print(f"Warning: Could not decode JSON from LLM response: {response}")
-        return {}
-
-def extract_main_subject(user_input: str) -> str:
-    """Extract the main subject from the user's text
-    This helps create a consistent key for both remembering and recalling fact.
+def analyse_fact_query(user_input: str) -> dict:
+    """Analyzes user input to extract entity, attribute, and value.
+    If the user is asking a question, the 'value' will be null.
 
     Args:
         user_input (str): _description_
 
     Returns:
-        str: _description_
+        dict: _description_
+    """
+    system_prompt = """
+    You are an expert at analyzing text to extract a relationship between an entity, its attribute, and its value.
+    From the user's text, extract these three components.
+    If a component is missing because the user is asking a quetion, set its value to null.
+    Respond with ONLY a valid JSON object.
+    
+    Example 1 (Statement):
+    User: "Remember that the color of my car is blue"
+    {"entity": "my car", "attribute": "color", "value": "blue"}
+    
+    Example 2 (Question):
+    User: "What is the color of my car?"
+    {"entity": "my car", "attribute": "color", "value": null}
+    
+    Example 3 (Statement):
+    User: "My flight number is AC792"
+    {"entity": "my flight", "attribute": "number", "value": "AC792"}
     """
     
-    prompt = [
-        {'role': 'system', 'content': "You are an entity extraction expert. From the user's text, extract the main subject they are talking or asking about. For example, from 'what is my son's name?', the subject is 'my son's name'. From 'remember my car is blue', the subject is 'my car'. Respond with ONLY the subject."},
+    messages = [
+        {'role': 'system', 'content': system_prompt},
         {'role': 'user', 'content': user_input}
     ]
     
-    # We clean the output thoroughly to ensure consistency.
-    subject = ask_llm(prompt).strip().strip('"').strip("'")
-    return subject
+    response = ask_llm(messages)
+    
+    try:
+        return json.loads(response)
+    except json.JSONDecodeError:
+        print(f"Warning: Could not decode JSON from LLM response: {response}")
+        return {}
+
+def normalize_entity(entity: str) -> str:
+    """Normalizes an entity string by converting it to lower case and removing leading articles.
+
+    Args:
+        entity (str): The entity string to normalize.
+
+    Returns:
+        str: The normalized entity string.
+    """
+    normalized_entity = entity.lower().strip()
+    articles = ['the ', 'a ', 'an ']
+    for article in articles:
+        if normalized_entity.startswith(article):
+            normalized_entity = normalized_entity[len(article):]
+            break
+    return normalized_entity
