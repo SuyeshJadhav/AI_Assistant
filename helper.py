@@ -1,4 +1,5 @@
 import ollama
+import json
 
 def ask_llm(prompt_messages, model='llama3.2'):
 
@@ -46,4 +47,43 @@ def classify_intent(user_input: str) -> str:
     response = ask_llm(messages, model='phi3:mini')
     
     # .strip() removes any accidental whitespace from the LLM's response.
-    return response.strip()
+    return response.split('\n')[0].strip().strip('"').strip("'")
+
+def extract_entities(user_input: str) -> dict:
+    """Uses the LLM to extract key-value pairs from the user input as a JSON object.
+
+	Args:
+		user_input (str): The user's input text.
+
+	Returns:
+		dict: A dictionary containing the extracted entities with keys "key" and "value".
+	"""
+    
+    system_prompt = """
+    You are an entity extraction expert. From the user's text. extract the key and the value that they want to remember.
+    Respond in  ONLY a valid JSON object in the format {"key": "...", "value": "..."}.
+    Do not add any other text, explanations, or markdown.
+    
+    Example 1:
+    User: "remember that my cat's name is Poki"
+    {"key":"my cat's name", "value": "Poki"}
+    
+    Example 2:
+    User: "My birthday is on January 28th"
+    {"key": "my birthday", "value": "January 28th"}
+    """
+    
+    messages = [
+        {'role': 'system', 'content': system_prompt},
+        {'role': 'user', 'content': user_input}    
+    ]
+    
+    response = ask_llm(messages)
+    
+    # Try to parse the LLM's response as JSON.
+    try:
+        return json.loads(response)
+    except json.JSONDecodeError:
+        # If the LLM fails to return a valid JSON, return an empty dictionary.
+        print(f"Warning: Could not decode JSON from LLM response: {response}")
+        return {}

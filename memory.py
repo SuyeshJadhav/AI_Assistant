@@ -28,8 +28,7 @@ def initialize_memory():
                         created_at TIMESTAMP NOT NULL
                     )
                     ''')
-        
-        
+                
 def remember_fact(key: str, value: str) -> str:
     """Saves or updates a key-value fact in the 'memory' table.
 
