@@ -87,3 +87,23 @@ def extract_entities(user_input: str) -> dict:
         # If the LLM fails to return a valid JSON, return an empty dictionary.
         print(f"Warning: Could not decode JSON from LLM response: {response}")
         return {}
+
+def extract_main_subject(user_input: str) -> str:
+    """Extract the main subject from the user's text
+    This helps create a consistent key for both remembering and recalling fact.
+
+    Args:
+        user_input (str): _description_
+
+    Returns:
+        str: _description_
+    """
+    
+    prompt = [
+        {'role': 'system', 'content': "You are an entity extraction expert. From the user's text, extract the main subject they are talking or asking about. For example, from 'what is my son's name?', the subject is 'my son's name'. From 'remember my car is blue', the subject is 'my car'. Respond with ONLY the subject."},
+        {'role': 'user', 'content': user_input}
+    ]
+    
+    # We clean the output thoroughly to ensure consistency.
+    subject = ask_llm(prompt).strip().strip('"').strip("'")
+    return subject
