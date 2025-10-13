@@ -112,3 +112,20 @@ def normalize_entity(entity: str) -> str:
             normalized_entity = normalized_entity[len(article):]
             break
     return normalized_entity
+
+import pyttsx3
+
+class TextToSpeech:
+    def __init__(self):
+        self.engine = pyttsx3.init()
+        # You can customize properties like voice and rate if you want
+        # For example, to see available voices:
+        # voices = self.engine.getProperty('voices')
+        # self.engine.setProperty('voice', voices[1].id) 
+        
+    def speak(self, text):
+        self.engine.say(text)
+        self.engine.runAndWait()
+
+# Create a single, shared instance of the TTS engine
+tts_engine = TextToSpeech()

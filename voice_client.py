@@ -3,6 +3,7 @@ import sounddevice as sd
 import numpy as np
 from faster_whisper import WhisperModel
 import time
+from helper import tts_engine
 
 # --- Configuration ---
 MODEL_SIZE = "base"		# "base", "small", "medium", "large-v3"
@@ -11,12 +12,12 @@ SAMPLE_RATE = 16000		# Whisper expects 16kHz audio
 # A simple energy-based threshold for silence detection.
 SILENCE_THRESHOLD = 5
 # How long to wait (in seconds) after silence is detected before stopping the recording.
-SILENCE_DURATION = 3
+SILENCE_DURATION = 2
 
 def main():
     """Main function for the voice client."""
     print("Loading Whisper model...")
-    model = WhisperModel(MODEL_SIZE, device="cpu", compute_type="int8")
+    model = WhisperModel(MODEL_SIZE, device="cuda", compute_type="int8_float16")
     print(f"Model '{MODEL_SIZE}' loaded.")
     
     # This list will manage our converstation history (the "backpack").
@@ -53,8 +54,10 @@ def main():
             response_data = response.json()
             
             assistant_response = response_data['response']
-            
+            conversation_history = response_data['history']
+                        
             print(f"Assistant: {assistant_response}")
+            tts_engine.speak(assistant_response)
         
         except KeyboardInterrupt:
             print("\nGoodbye!")
