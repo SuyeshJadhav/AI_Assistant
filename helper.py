@@ -61,21 +61,26 @@ def analyse_fact_query(user_input: str) -> dict:
     """
     system_prompt = """
     You are an expert at analyzing text to extract a relationship between an entity, its attribute, and its value.
-    From the user's text, extract these three components.
-    If a component is missing because the user is asking a quetion, set its value to null.
+    The "entity" is the main subject or owner of the property.
+    The "attribute" is the property itself.
+    If a component is missing because the user is asking a question, set its value to null.
     Respond with ONLY a valid JSON object.
-    
+
     Example 1 (Statement):
-    User: "Remember that the color of my car is blue"
-    {"entity": "my car", "attribute": "color", "value": "blue"}
-    
+    User: "My favorite color is blue"
+    {"entity": "me", "attribute": "favorite color", "value": "blue"}
+
     Example 2 (Question):
-    User: "What is the color of my car?"
-    {"entity": "my car", "attribute": "color", "value": null}
-    
+    User: "What is my favorite color?"
+    {"entity": "me", "attribute": "favorite color", "value": null}
+
     Example 3 (Statement):
-    User: "My flight number is AC792"
-    {"entity": "my flight", "attribute": "number", "value": "AC792"}
+    User: "The car's make is Toyota"
+    {"entity": "the car", "attribute": "make", "value": "Toyota"}
+    
+    Example 4 (Question):
+    User: "What is the car's make?"
+    {"entity": "the car", "attribute": "make", "value": null}
     """
     
     messages = [
