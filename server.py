@@ -1,7 +1,14 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, UploadFile, File
 from pydantic import BaseModel
 from helper import analyse_fact_query, ask_llm, classify_intent
 from memory import initialize_memory, remember_fact, recall_fact, add_todo, get_todos
+from faster_whisper import WhisperModel
+import shutil
+
+# LOAD WHISPER MODEL ON STARTUP
+print("Loading Whisper model...")
+whisper_model = WhisperModel("base", device="cuda", compute_type="int8_float16")
+print("Whisper model loaded.")
 
 initialize_memory()
 
@@ -77,3 +84,28 @@ def handle_chat(request: ChatRequest):
     
     
     return {"response": response_text, "history": messages}
+
+# Defina a "route" for our audio transcription endpoint ("/transcribe")
+@app.post("/transcribe")
+async def handle_transcribe(audio_file: UploadFile = File(...)):
+    """This endpoint accepts audio file and returns the transcribed text."""
+    
+    # Define a temporary file path to save the uploaded audio file
+    temp_audio_path = "temp_audio_file.wav"
+    
+    # Save the uploaded file to the temporary path
+    with open(temp_audio_path, "wb") as buffer:
+        shutil.copyfileobj(audio_file.file, buffer)
+    
+    print("Audio file saved. Starting transcription...")
+    
+    # Use the Whisper model to transcribe the audio file
+    segments, _ = whisper_model.transcribe(temp_audio_path, language="en")
+    
+    # Join all the transcribed segments into a single string
+    full_text = "".join(segment.text for segment in segments).strip()
+    
+    print(f"Transcription completed. {full_text}")
+    
+    # Return the transcribed text as JSON response
+    return {"transcription": full_text}
