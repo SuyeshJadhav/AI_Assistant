@@ -4,6 +4,7 @@ import { StatusBar, StyleSheet, Text, TouchableOpacity, View, ScrollView, Activi
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from "@expo/vector-icons";
 import { AppContext } from "../contexts/AppContext";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
 export default function ChatScreen() {
 	const { serverIP } = useContext(AppContext);
@@ -16,6 +17,7 @@ export default function ChatScreen() {
 	const [statusMessage, setStatusMessage] = useState('Ready');
 	const [conversationHistory, setConversationHistory] = useState([]);
 	const [textInput, setTextInput] = useState('');
+	const tabBarHeight = useBottomTabBarHeight();
 
 	// A ref to control the ScrollView for auto-scrolling
 	const scrollViewRef = useRef();
@@ -30,6 +32,13 @@ export default function ChatScreen() {
 			requestPermission();
 		}
 	}, []);
+
+	// This useEffect is for auto-scrolling
+	useEffect(() => {
+		if (scrollViewRef.current) {
+			scrollViewRef.current.scrollToEnd({ animated: true });
+		}
+	}, [chatMessages]);
 
 	// --- Helper to add a message to the permanent chat log ---
 	const addChatMessage = (role, content) => {
@@ -195,23 +204,21 @@ export default function ChatScreen() {
 	}
 
 	return (
-		<SafeAreaView style={ styles.container }>
+		<SafeAreaView style={ styles.container } edges={ ['top', 'left', 'right'] }>
 			<KeyboardAvoidingView
-				behavior={ Platform.OS === "ios" ? "padding" : "height" }
-				style={ styles.keyboardAvoidingView }
-				keyboardVerticalOffset={ Platform.OS === "ios" ? 0 : -100 }
+				style={ { flex: 1 } }
+				behavior={ Platform.OS === "ios" ? "padding" : "position" }
+				keyboardVerticalOffset={ Platform.OS === "ios" ? tabBarHeight : 0 }
 			>
-
 				<ScrollView
 					ref={ scrollViewRef }
 					style={ styles.chatContainer }
 					contentContainerStyle={ styles.chatContentContainer }
-					onContentSizeChange={ () => scrollViewRef.current.scrollToEnd({ animated: true }) }
 				>
 					{ chatMessages.map((msg, index) => (
 						<View key={ index } style={ [
 							styles.messageBubble,
-							msg.role === 'user' ? styles.userBubble : styles.assistantBubble,
+							msg.role === 'user' ? styles.userBubble : styles.assistantBubble
 						] }>
 							<Text style={
 								msg.role === 'user' ? styles.userMessageText : styles.assistantMessageText
@@ -220,116 +227,97 @@ export default function ChatScreen() {
 					)) }
 				</ScrollView>
 
+				{/* --- NEW COMPACT INPUT CONTAINER --- */ }
 				<View style={ styles.inputContainer }>
-					<View style={ styles.textInputRow }>
-						<TextInput
-							style={ styles.textInput }
-							value={ textInput }
-							onChangeText={ setTextInput }
-							placeholder="Type your message..."
-							placeholderTextColor="#999"
-							editable={ !isProcessing }
-						/>
-						<TouchableOpacity
-							style={ [styles.sendButton, (isProcessing || textInput.trim() === '') && styles.disabledButton] }
-							onPress={ handleSendText }
-							disabled={ isProcessing || textInput.trim() === '' }
-						>
-							<Ionicons name="send" size={ 20 } color="white" />
-						</TouchableOpacity>
+					<TextInput
+						style={ styles.textInput }
+						value={ textInput }
+						onChangeText={ setTextInput }
+						placeholder={ recording ? "Recording..." : "Type or hold mic..." }
+						placeholderTextColor="#999"
+						editable={ !isProcessing && !recording } // Disable while processing or recording
+					/>
+					<View style={ styles.actionButtonContainer }>
+						{ isProcessing ? (
+							<ActivityIndicator size="small" color="#007AFF" />
+						) : (
+							<TouchableOpacity
+								style={ [
+									styles.actionButton,
+									// Show visual feedback when recording
+									recording && styles.recordingButton
+								] }
+								// Conditionally assign the correct press handlers
+								onPress={ textInput.trim().length > 0 ? handleSendText : null }
+								onPressIn={ textInput.trim().length === 0 ? startRecording : null }
+								onPressOut={ textInput.trim().length === 0 ? stopRecording : null }
+								disabled={ isProcessing } // Only disable when server is busy
+							>
+								{/* Conditionally show the correct icon */ }
+								{ textInput.trim().length > 0 ? (
+									<Ionicons name="send" size={ 20 } color="white" />
+								) : (
+									<Ionicons name="mic" size={ 24 } color="white" />
+								) }
+							</TouchableOpacity>
+						) }
 					</View>
-
-					<View style={ styles.statusContainer }>
-						{
-							isProcessing ? (
-								<ActivityIndicator size='small' color='#007AFF' />
-							) : (<Text style={ styles.statusText }>{ statusMessage }</Text>)
-						}
-					</View>
-					<TouchableOpacity
-						style={ [
-							styles.recordButton,
-							isProcessing && styles.disabledButton
-						] }
-						onPressIn={ startRecording }
-						onPressOut={ stopRecording }
-						disabled={ isProcessing }
-					>
-						<Text style={ styles.buttonText }>{ recording ? "..." : 'Hold to Speak' }</Text>
-					</TouchableOpacity>
 				</View>
-				<StatusBar style="auto" />
 			</KeyboardAvoidingView>
-		</SafeAreaView >
+
+			<StatusBar style="auto" />
+		</SafeAreaView>
 	);
 }
-
 // --- Styles ---
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: '#f0f2f5',
-	},
-	keyboardAvoidingView: {
-		flex: 1,
+		backgroundColor: '#f0f2f5'
 	},
 	chatContainer: {
-		width: '100%',
 		flex: 1,
+		width: '100%'
 	},
 	chatContentContainer: {
+		flexGrow: 1,
 		paddingVertical: 20,
-		paddingHorizontal: 15,
+		paddingHorizontal: 15
 	},
-	messageBubble: {
-		paddingVertical: 10,
-		paddingHorizontal: 15,
-		borderRadius: 20,
-		marginBottom: 10,
-		maxWidth: '80%',
-	},
-	userBubble: {
-		backgroundColor: '#007AFF',
-		alignSelf: 'flex-end',
-	},
-	assistantBubble: {
-		backgroundColor: '#E5E5EA',
-		alignSelf: 'flex-start',
-	},
-	userMessageText: {
-		fontSize: 16,
-		color: 'white',
-	},
-	assistantMessageText: {
-		fontSize: 16,
-		color: 'black',
-	},
+
+	messageBubble: { paddingVertical: 10, paddingHorizontal: 15, borderRadius: 20, marginBottom: 10, maxWidth: '80%' },
+	userBubble: { backgroundColor: '#007AFF', alignSelf: 'flex-end' },
+	assistantBubble: { backgroundColor: '#E5E5EA', alignSelf: 'flex-start' },
+	userMessageText: { fontSize: 16, color: 'white' },
+	assistantMessageText: { fontSize: 16, color: 'black' },
+
+	// New Input Bar Styles
 	inputContainer: {
-		alignItems: 'center',
-		paddingBottom: 20,
-		borderTopWidth: 1,
-		borderColor: '#ddd',
-		backgroundColor: '#f0f2f5',
-	},
-	textInputRow: {
 		flexDirection: 'row',
 		alignItems: 'center',
-		width: '100%',
-		paddingHorizontal: 15,
-		paddingTop: 10,
-		paddingBottom: 5,
+		paddingHorizontal: 10,
+		paddingVertical: 10,
+		borderTopWidth: 1,
+		borderColor: '#ddd',
+		backgroundColor: '#ffffff',
 	},
 	textInput: {
 		flex: 1,
 		height: 40,
-		backgroundColor: 'white',
+		backgroundColor: '#f0f2f5',
 		borderRadius: 20,
 		paddingHorizontal: 15,
 		marginRight: 10,
 		borderWidth: 1,
-		borderColor: '#ccc',
+		borderColor: '#e0e0e0',
 	},
-	sendButton: {
+	actionButtonContainer: {
+		width: 40,
+		height: 40,
+		justifyContent: 'center',
+		alignItems: 'center',
+	},
+	actionButton: {
 		width: 40,
 		height: 40,
 		borderRadius: 20,
@@ -337,34 +325,7 @@ const styles = StyleSheet.create({
 		justifyContent: 'center',
 		alignItems: 'center',
 	},
-	statusContainer: {
-		height: 30,
-		justifyContent: 'center',
-		alignItems: 'center',
-		marginBottom: 5,
-		paddingTop: 5,
-	},
-	statusText: {
-		fontSize: 14,
-		color: '#666',
-	},
-	recordButton: {
-		width: 100,
-		height: 100,
-		borderRadius: 50,
-		backgroundColor: '#007AFF',
-		justifyContent: 'center',
-		alignItems: 'center',
-		elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
-		shadowOpacity: 0.25, shadowRadius: 3.84,
-	},
-	disabledButton: {
-		backgroundColor: '#b5b5b5',
-	},
-	buttonText: {
-		color: '#fff',
-		fontSize: 16,
-		fontWeight: 'bold',
-		textAlign: 'center',
+	recordingButton: {
+		backgroundColor: '#FF3B30', // Change color to red when recording
 	},
 });
