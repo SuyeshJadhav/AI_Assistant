@@ -3,3 +3,5 @@ __pycache__/
 assistant_memory.db
 venv/
 debug_listen.py
+temp_audio/
+temp_audio_file.wav

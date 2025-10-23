@@ -93,14 +93,18 @@ def add_todo(task: str) -> str:
     """    
     sql = "INSERT INTO todos (task, created_at) VALUES (?, ?)"
     
-    with sqlite3.connect(DB_FILE) as conn:
-        cursor = conn.cursor()
-        timestamp = datetime.datetime.now()
-        
-        # Insert a new row into the 'todos' table with the task content and timestamp
-        cursor.execute(sql, (task, timestamp))
-    
-    return f"Okay, I've added '{task}' to your to-do list."
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            timestamp = datetime.datetime.now()
+            
+            # Insert a new row into the 'todos' table with the task content and timestamp
+            cursor.execute(sql, (task, timestamp))
+        return f"Okay, I've added '{task}' to your to-do list."
+            
+    except sqlite3.Error as e:
+        print(f"Database error: {e}")
+        return f"Sorry, I had an error adding the task: {e}"
 
 def get_todos() -> list[str]:
     """Retrieves all 'pending' tasks from the 'todos' table.
@@ -110,15 +114,39 @@ def get_todos() -> list[str]:
     """    
     sql = "SELECT task FROM todos WHERE status = 'pending' ORDER BY created_at ASC"
     
-    with sqlite3.connect(DB_FILE) as conn:
-        cursor = conn.cursor()
-        # Select the 'task' column where the status is 'pending', ordered by creation time
-        cursor.execute(sql)
-    
-        # Retrieves all matching rows as a list of tuples
-        results = cursor.fetchall()
-        # Return a simple list of task strings
-        return [row[0] for row in results]
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            # Select the 'task' column where the status is 'pending', ordered by creation time
+            cursor.execute(sql)
+        
+            # Retrieves all matching rows as a list of tuples
+            tasks = [row[0] for row in cursor.fetchall()]
+            return tasks
+    except sqlite3.Error as e:
+        print(f"Database error: {e}")
+        return []
+
+def complete_todo(task: str) -> str:
+    """Marks a 'pending' task as 'complete' in the database."""
+    # We use 'LOWER(task)' to make the match case-insensitive
+    sql = "UPDATE todos SET status = 'complete' WHERE LOWER(task) = ? AND status = 'pending'"
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            # We use '%' wildcards to match partial phrases
+            cursor.execute(sql, (task.lower(),))
+            
+            # check is row was actually updated
+            if cursor.rowcount > 0:
+                conn.commit()
+                return f"Great, I've marked '{task}' as complete."
+            else:
+                return f"I couldn't find a pending to-do that matches '{task}'."
+                      
+    except sqlite3.Error as e:
+        print(f"Database error: {e}")
+        return f"Sorry, I couldn't update your to-do list right now."
 
 if __name__ == "__main__":
     print("Testing new memory module...")

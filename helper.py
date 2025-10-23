@@ -35,6 +35,30 @@ def classify_intent(user_input: str) -> str:
     - CHAT: The user is making a general statement, asking a question, or greeting.
     
     Respond with ONLY the category name and nothing else.
+    
+    ---
+    Examples:
+
+    User: "Hey, what's up?"
+    Assistant: CHAT
+
+    User: "My flight number is AC123"
+    Assistant: REMEMBER_FACT
+
+    User: "What is my flight number?"
+    Assistant: RECALL_FACT
+
+    User: "Add buy groceries to my list"
+    Assistant: ADD_TODO
+
+    User: "Show me my to-do list"
+    Assistant: GET_TODOS
+
+    User: "I finished buying the groceries"
+    Assistant: COMPLETE_TODO
+    
+    User: "Got milk from the store"
+    Assistant: COMPLETE_TODO
     """
     
     messages = [
@@ -129,3 +153,29 @@ class TextToSpeech:
 
 # Create a single, shared instance of the TTS engine
 tts_engine = TextToSpeech()
+
+def extract_todo_task(user_input: str) -> str:
+    """Extracts the specific task from a user's to-do command."""
+    system_prompt = """
+    You are an expert at extracting the core task from a user's command.
+    Given the user's input, identify and return ONLY the task itself.
+
+    Example 1:
+    User: "add a to-do to call mom tomorrow"
+    call mom tomorrow
+
+    Example 2:
+    User: "remind me to buy groceries"
+    buy groceries
+
+    Example 3:
+    User: "add buy milk to my list"
+    buy milk
+    """
+    messages = [
+        {'role': 'system', 'content': system_prompt},
+        {'role': 'user', 'content': user_input}
+    ]
+    
+    response = ask_llm(messages)
+    return response.strip()
