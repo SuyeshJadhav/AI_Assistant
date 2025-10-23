@@ -207,13 +207,14 @@ export default function ChatScreen() {
 		<SafeAreaView style={ styles.container } edges={ ['top', 'left', 'right'] }>
 			<KeyboardAvoidingView
 				style={ { flex: 1 } }
-				behavior={ Platform.OS === "ios" ? "padding" : "position" }
+				behavior={ Platform.OS === "ios" ? "padding" : undefined }
 				keyboardVerticalOffset={ Platform.OS === "ios" ? tabBarHeight : 0 }
 			>
 				<ScrollView
 					ref={ scrollViewRef }
 					style={ styles.chatContainer }
 					contentContainerStyle={ styles.chatContentContainer }
+					keyboardShouldPersistTaps="handled"
 				>
 					{ chatMessages.map((msg, index) => (
 						<View key={ index } style={ [
@@ -227,7 +228,6 @@ export default function ChatScreen() {
 					)) }
 				</ScrollView>
 
-				{/* --- NEW COMPACT INPUT CONTAINER --- */ }
 				<View style={ styles.inputContainer }>
 					<TextInput
 						style={ styles.textInput }
@@ -235,7 +235,7 @@ export default function ChatScreen() {
 						onChangeText={ setTextInput }
 						placeholder={ recording ? "Recording..." : "Type or hold mic..." }
 						placeholderTextColor="#999"
-						editable={ !isProcessing && !recording } // Disable while processing or recording
+						editable={ !isProcessing && !recording }
 					/>
 					<View style={ styles.actionButtonContainer }>
 						{ isProcessing ? (
@@ -244,16 +244,13 @@ export default function ChatScreen() {
 							<TouchableOpacity
 								style={ [
 									styles.actionButton,
-									// Show visual feedback when recording
 									recording && styles.recordingButton
 								] }
-								// Conditionally assign the correct press handlers
 								onPress={ textInput.trim().length > 0 ? handleSendText : null }
 								onPressIn={ textInput.trim().length === 0 ? startRecording : null }
 								onPressOut={ textInput.trim().length === 0 ? stopRecording : null }
-								disabled={ isProcessing } // Only disable when server is busy
+								disabled={ isProcessing }
 							>
-								{/* Conditionally show the correct icon */ }
 								{ textInput.trim().length > 0 ? (
 									<Ionicons name="send" size={ 20 } color="white" />
 								) : (
