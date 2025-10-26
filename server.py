@@ -68,6 +68,11 @@ cleanup_thread.start()
 class ChatRequest(BaseModel):
     message: str
     history: list[dict] = []
+    source: str = "voice"  # New field to indicate source type
+
+# Define a request model for to-do tasks
+class ToDoRequest(BaseModel):
+    task: str
 
 # Define a "route" for the root URL ("/").
 # This is what you see when you visit the main page.
@@ -148,16 +153,19 @@ def handle_chat(request: ChatRequest):
     else:
         response_text = f"I'm not sure how to handle that. (Unknown Intent: {intent})"
     
-    # --- New TTS Logic ---
-    # Generate a unique filename for the audio  response
-    audio_filename = f"{uuid.uuid4()}.wav"
-    audio_path = f"temp_audio/{audio_filename}"
-    
-    tts_engine.save_to_file(response_text, audio_path)
-    tts_engine.runAndWait()
-    
-    # The URL the mobile app will use to fetch the audio file
-    audio_url = f"/audio/{audio_filename}"
+    if request.source == "voice":
+        # Only generate audio response for voice requests
+        # Generate a unique filename for the audio  response
+        audio_filename = f"{uuid.uuid4()}.wav"
+        audio_path = f"temp_audio/{audio_filename}"
+        
+        tts_engine.save_to_file(response_text, audio_path)
+        tts_engine.runAndWait()
+        
+        # The URL the mobile app will use to fetch the audio file
+        audio_url = f"/audio/{audio_filename}"
+    else:
+        audio_url = None
     
     # For non-chat intents, the history isn't updated
     if intent != "CHAT":
@@ -204,6 +212,22 @@ def get_pending_todos():
     """
     tasks = get_todos()
     return {"todos": tasks}
+
+@app.post("/complete-todo")
+def handle_complete_todo(request: ToDoRequest):
+    """
+    This endpoint marks a specific task as complete
+    It reuses existing logic of the chat.
+    """
+    print(f"Received complete-todo request: {request}")
+    task_text = request.task
+    print(f"Completing task: {task_text}")
+    response_message = complete_todo(task_text)
+    
+    if "Great" in response_message:
+        return {'status': 'success', "message": response_message}
+    else:
+        return {"status": "error", "message": response_message}
 
 @app.get("/audio/{filename}")
 async def get_audio_file(filename: str):
