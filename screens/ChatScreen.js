@@ -119,6 +119,7 @@ export default function ChatScreen() {
 			const chatPayload = {
 				message: userText,
 				history: conversationHistory,
+				source: "voice"
 			};
 
 			const chatResponse = await fetch(CHAT_URL, {
@@ -172,6 +173,7 @@ export default function ChatScreen() {
 			const chatPayload = {
 				message: userText,
 				history: conversationHistory,
+				source: "text"
 			};
 			const chatResponse = await fetch(CHAT_URL, {
 				method: "POST",
