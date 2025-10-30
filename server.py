@@ -1,7 +1,8 @@
 from fastapi import FastAPI, UploadFile, File
 from pydantic import BaseModel
 from helper import analyse_fact_query, ask_llm, classify_intent, extract_todo_task
-from memory import complete_todo, initialize_memory, remember_fact, recall_fact, add_todo, get_todos
+from tools import add_todo, complete_todo, get_todos, recall_fact, remember_fact
+from memory import initialize_memory
 from faster_whisper import WhisperModel
 import shutil
 import uuid
@@ -79,6 +80,13 @@ class ToDoRequest(BaseModel):
 @app.get("/")
 def read_root():
     return {"Hello": "Assistant"}
+
+# Define a "route" for our ping endpoint ("/ping")
+@app.get("/ping")
+def ping_server():
+    """A simple endpoint to check if the server is running."""
+    return {"status": "ok"}
+    
 
 # Define a "route" for our chat endpoint ("/chat")
 # It only accpets POST requests.
