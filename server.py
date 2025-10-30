@@ -1,8 +1,9 @@
 from fastapi import FastAPI, UploadFile, File
 from pydantic import BaseModel
-from helper import analyse_fact_query, ask_llm, classify_intent, extract_todo_task
-from tools import add_todo, complete_todo, get_todos, recall_fact, remember_fact
+from agent import run_agent
+from helper import ask_llm
 from memory import initialize_memory
+from tools import get_todos, complete_todo
 from faster_whisper import WhisperModel
 import shutil
 import uuid
@@ -104,63 +105,15 @@ def handle_chat(request: ChatRequest):
     user_input = request.message
     messages = request.history
     
-    # Step 1: Classifiy the user's intent.
-    intent = classify_intent(user_input)
+    # 1. Run the agent brain
+    # The agent decided to chat or use a tool and returns the response
+    response_text, is_chat = run_agent(user_input, messages)
     
-    # Step 2: Act based on the classified intent.
-    if "REMEMBER_FACT" in intent:
-        details = analyse_fact_query(user_input)
-        
-        if details.get("entity") and details.get("attribute") and details.get("value"):
-            response_text = remember_fact(details["entity"], details["attribute"], details["value"])
-        else:
-            response_text = "I understood you want to remember something, but I couldn't figure out exactly what."
+    # 2. Update converstaion history
+    messages.append({'role': 'user', 'content': user_input})
+    messages.append({'role': 'assistant', 'content': response_text})
     
-    elif "RECALL_FACT" in intent:
-        details = analyse_fact_query(user_input)
-        
-        if details.get("entity") and details.get("attribute"):
-            fact = recall_fact(details["entity"], details["attribute"])
-            if fact:
-                response_text = f"As far as I know, the {details['attribute']} of '{details['entity']}' is '{fact}'."
-            else:
-                response_text = f"I'm sorry, I don't have a memory about the {details['attribute']} of '{details['entity']}'."
-        else:
-            response_text = "I understood you were asking a question, but I couldn't figure out the subject."
-    
-    elif "ADD_TODO" in intent:
-        # Extract the task from the user's input
-        task = extract_todo_task(user_input)
-        if task:
-            response_text = add_todo(task)
-        else:
-            response_text = "I am not sure what you want to add to the list. Could you be more specific?"
-            
-    elif "GET_TODOS" in intent:
-        tasks = get_todos()
-        if tasks:
-            # Format the list of tasks into a nice, readable string
-            task_list_str = "\n".join(f"- {task}" for task in tasks)
-            response_text = f"Here are your pending to-dos:\n{task_list_str}"
-        else:
-            response_text = "You have no pending items in your to-do list."
-    
-    elif "COMPLETE_TODO" in intent:
-        # We can reuse extract_todo_task to find out *what* task to complete
-        task = extract_todo_task(user_input)
-        if task:
-            response_text = complete_todo(task)
-        else:
-            response_text = "I'm not sure what task you've completed. Could you be more specific?"
-    
-    elif "CHAT" in intent:
-        messages.append({'role': 'user', 'content': user_input})
-        response_text = ask_llm(messages)
-        messages.append({'role': 'assistant', 'content': response_text})
-        
-    else:
-        response_text = f"I'm not sure how to handle that. (Unknown Intent: {intent})"
-    
+    # 3. Handle TTS
     if request.source == "voice":
         # Only generate audio response for voice requests
         # Generate a unique filename for the audio  response
@@ -174,12 +127,7 @@ def handle_chat(request: ChatRequest):
         audio_url = f"/audio/{audio_filename}"
     else:
         audio_url = None
-    
-    # For non-chat intents, the history isn't updated
-    if intent != "CHAT":
-        messages.append({'role': 'user', 'content': user_input})
-        messages.append({'role': 'assistant', 'content': response_text})
-    
+          
     # Return text AND audio URL in the response
     return {
         "response": response_text, 
