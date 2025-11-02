@@ -29,5 +29,18 @@ def initialize_memory():
                         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                     )
                     ''')
+        
+        # Add a table for location based reminders
+        cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS location_reminders (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        task TEXT NOT NULL,
+                        latitude REAL NOT NULL,
+                        longitude REAL NOT NULL,
+                        radius INTEGER DEFAULT 500, -- in meters
+                        status TEXT NOT NULL DEFAULT 'pending'
+                    )
+                    ''')
+        
         conn.commit()
     print("Memory database initialized.")

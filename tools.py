@@ -1,5 +1,7 @@
 import datetime
+import json
 import sqlite3
+import requests
 
 from helper import normalize_entity
 
@@ -118,3 +120,56 @@ def complete_todo(task: str) -> str:
     except sqlite3.Error as e:
         print(f"Database error: {e}")
         return f"Sorry, I couldn't update your to-do list right now."
+
+# --- Tool 6: Add Location-Based Reminders ---
+def add_location_reminder(task:str, latitude: float, longitude: float) -> str:
+    """
+    Use this tool to store a reminder that triggers at a specific location.
+    - task: The full description of the task (e.g. 'get milk').
+    - latitude: The latitude of the location.
+    - longitude: The longitude of the location.
+    Returns a confirmation message.
+    """
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            sql = "INSERT INTO location_reminders (task, latitude, longitude) VALUES (?, ?, ?)"
+            cursor.execute(sql, (task, latitude, longitude))
+        return f"Reminder saved: '{task}' at location ({latitude}, {longitude})."
+    except sqlite3.Error as e:
+        return f"Error adding location reminder: {e}"
+    
+# --- Tool 7: Get Location-Based Reminders ---
+def lookup_coordinates(location_name: str) -> str:
+    """
+    Use this tool to find the gps latitude and longitude of a given location name.
+    - location_name: The name of the place (e.g. 'Raleigh', 'NCSU').
+    Returns a JSON string of coordinates or an error message.
+    """
+    print(f"[Tool Call] Looking up coordinates for : {location_name}")
+    url = "https://nominatim.openstreetmap.org/search"
+    params = {
+        'q': location_name,
+        'format': 'json',
+        'limit': 1
+    }
+    headers = {
+        # Nominatim requires a valid User-Agent
+        'User-Agent': 'PersonalAssistant/1.0'
+    }
+    
+    try:
+        response = requests.get(url, params=params, headers=headers)
+        response.raise_for_status() # Raise an error for bad responses
+        data = response.json()
+        
+        if data:
+            lat = data[0]['lat']
+            lon = data[0]['lon']
+            print(f"[Tool Call] Found: Latitude: {lat}, Longitude: {lon}")
+            return json.dumps({'latitude': float(lat), 'longitude': float(lon)})
+        else:
+            return "Error: Location not found."
+    
+    except requests.exceptions.RequestException as e:
+        return f"Error: Could not connect to location service. {e}"
