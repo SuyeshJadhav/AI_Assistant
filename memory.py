@@ -41,6 +41,14 @@ def initialize_memory():
                         status TEXT NOT NULL DEFAULT 'pending'
                     )
                     ''')
+        # Add a table for user profile information
+        cursor.execute('''
+                    CREATE TABLE IF NOT EXISTS user_profile (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL,
+                        last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                    ''')
         
         conn.commit()
     print("Memory database initialized.")

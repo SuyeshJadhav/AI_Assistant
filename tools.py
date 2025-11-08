@@ -140,36 +140,73 @@ def add_location_reminder(task:str, latitude: float, longitude: float) -> str:
         return f"Error adding location reminder: {e}"
     
 # --- Tool 7: Get Location-Based Reminders ---
-def lookup_coordinates(location_name: str) -> str:
+from typing import Optional
+
+def lookup_coordinates(location_query: str) -> str:
     """
-    Use this tool to find the gps latitude and longitude of a given location name.
-    - location_name: The name of the place (e.g. 'Raleigh', 'NCSU').
-    Returns a JSON string of coordinates or an error message.
+    Use this tool to find the GPS latitude and longitude for a search query.
+    - location_query: The full search string (e.g., "Food Lion near Crab Orchard, Raleigh, NC").
+    Returns a JSON string of the coordinates or an error.
     """
-    print(f"[Tool Call] Looking up coordinates for : {location_name}")
+    print(f"[Tool Call] Looking up coordinates for: {location_query}")
     url = "https://nominatim.openstreetmap.org/search"
     params = {
-        'q': location_name,
+        'q': location_query,
         'format': 'json',
         'limit': 1
     }
-    headers = {
-        # Nominatim requires a valid User-Agent
-        'User-Agent': 'PersonalAssistant/1.0'
-    }
+    headers = { 'User-Agent': 'LocalAIAssistant/1.0' }
     
     try:
         response = requests.get(url, params=params, headers=headers)
-        response.raise_for_status() # Raise an error for bad responses
+        response.raise_for_status()
         data = response.json()
         
         if data:
             lat = data[0]['lat']
             lon = data[0]['lon']
-            print(f"[Tool Call] Found: Latitude: {lat}, Longitude: {lon}")
-            return json.dumps({'latitude': float(lat), 'longitude': float(lon)})
+            # Return a JSON string, as this is what the agent expects to see
+            return json.dumps({"latitude": float(lat), "longitude": float(lon)})
         else:
             return "Error: Location not found."
-    
+            
     except requests.exceptions.RequestException as e:
-        return f"Error: Could not connect to location service. {e}"
+        return f"Error: Could not connect to location service: {e}"
+    
+def update_user_profile(key: str, value: str) -> str:
+    """
+    Use this tool to add or update a single fact about the user in their profile.
+    - key: The unqiue name of the fact (e.g., 'job_title', 'son_name').
+    - value: The data to be stored.
+    This will overwrite any existing fact with the same key.
+    Returns a confirmation message
+    """
+    try: 
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            sql = "INSERT OR REPLACE INTO user_profile (key, value) VALUES (?, ?)"
+            cursor.execute(sql, (key.strip(), value.strip()))
+            conn.commit()
+        return f"Profile updated: '{key}' is now '{value}'."
+    
+    except sqlite3.Error as e:
+        return f"Error updating user profile: {e}"
+
+def retrieve_all_profile_facts() -> dict:
+    """
+    Fetches all key-value pairs from the user_profile table.
+    This is used to "prime" the agent's brain.
+    """
+    facts = {}
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            sql = "SELECT key, value FROM user_profile"
+            cursor.execute(sql)
+            rows = cursor.fetchall()
+            for row in rows:
+                facts[row[0]] = row[1]
+        return facts
+    except sqlite3.Error as e:
+        print(f"Error retrieving user profile: {e}")
+        return facts

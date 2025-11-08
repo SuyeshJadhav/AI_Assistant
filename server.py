@@ -1,3 +1,4 @@
+import json
 from fastapi import FastAPI, UploadFile, File
 from pydantic import BaseModel
 from agent import run_agent
@@ -5,6 +6,7 @@ from helper import ask_llm
 from memory import initialize_memory
 from tools import get_todos, complete_todo
 from faster_whisper import WhisperModel
+from tools import update_user_profile
 import shutil
 import uuid
 from fastapi.responses import FileResponse
@@ -71,11 +73,16 @@ class ChatRequest(BaseModel):
     message: str
     history: list[dict] = []
     source: str = "voice"  # New field to indicate source type
+    home_location: str | None = None  # New optional field for home location
 
 # Define a request model for to-do tasks
 class ToDoRequest(BaseModel):
     task: str
 
+# Define a request model for user profile document ingestion
+class ProfileRequest(BaseModel):
+    document: str
+    
 # Define a "route" for the root URL ("/").
 # This is what you see when you visit the main page.
 @app.get("/")
@@ -107,9 +114,9 @@ def handle_chat(request: ChatRequest):
     
     # 1. Run the agent brain
     # The agent decided to chat or use a tool and returns the response
-    response_text, is_chat = run_agent(user_input, messages)
+    response_text, is_chat = run_agent(user_input, messages, request.home_location)
     
-    # 2. Update converstaion history
+    # 2. Update conversation history
     messages.append({'role': 'user', 'content': user_input})
     messages.append({'role': 'assistant', 'content': response_text})
     
@@ -190,3 +197,42 @@ async def get_audio_file(filename: str):
     """Servers a generated audio file."""
     file_path = f"temp_audio/{filename}"
     return FileResponse(file_path, media_type="audio/wav")
+
+@app.post("/update-profile-from-doc")
+async def update_profile_from_doc(request: ProfileRequest):
+    """
+    Receives a large document, uses LLM to extract facts,
+    and saves them to the user_profile database table.
+    """
+    print("[Server] Receieved profile document. Ingesting...")
+    
+    # 1. Create a prompt for LLM 
+    ingestion_prompt = f"""
+    You are a data extraction bot. Read the following document about a user.
+    Extract all key facts about the user (their name, job, family, preferences, allergies, etc.)
+    Respond ONLY with a single, valid JSON object where the keys are descriptive
+    (e.g. "job_title", "son_name", "allergy_peanuts", etc.) and the values are the corresponding information.
+    
+    Document:
+    "{request.document}"
+    """
+    
+    # 2. Call the LLM to extract facts
+    try:
+        response = ask_llm([{"role": "user", "content": ingestion_prompt}], model="phi3:medium")
+        # We need our JSON extractor from the agent
+        from agent import extract_json_from_string
+        json_string = extract_json_from_string(response)
+        facts = json.loads(json_string)
+        
+        # 3. Save facts to the database
+        count = 0
+        for key, value in facts.items():
+            update_user_profile(key, str(value)) # Use our new tool
+            count += 1
+
+        return {"status": "success", "message": f"Successfully updated {count} facts to your profile fields."}
+    
+    except Exception as e:
+        print(f"[Server] Profile ingestion failed: {e}")
+        return {"status": "error", "message": f"Failed to parse or save profile: {e}"}
