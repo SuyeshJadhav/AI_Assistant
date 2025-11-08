@@ -90,25 +90,20 @@ def extract_json_from_string(text: str) -> str:
     if json_string.startswith('```json'):
         json_string = json_string[7:-3]
     
-    # 3. NEW: Remove comments (// ...)
-    # This fixes the "Expecting value" error.
+    # 3. Remove comments (// ...)
     json_string = re.sub(r"//.*", "", json_string)
     
-    # 4. NEW: Attempt to fix single-quote errors from the LLM
-    # This is a common, frustrating LLM bug.
+    # 4. Use a regex to replace single quotes with double quotes,
+    # but only when they are not part of a word.
+    # This is a more robust way to handle apostrophes.
+    json_string = re.sub(r"(?<!\w)'|'(?!\w)", '"', json_string)
     
-    # Replace single quotes in keys: 'key': -> "key":
-    json_string = re.sub(r"(')(\w+)(')\s*:", r'"\2":', json_string)
-    
-    # Replace single quotes in values: : 'value' -> : "value"
-    # This is trickier, we only do it for simple cases
-    json_string = re.sub(r":\s*(')([^']*)(')", r': "\2"', json_string)
-    
-    # Replace 'null' with "null"
-    json_string = json_string.replace("'null'", '"null"')
-    json_string = json_string.replace(": null", ": \"null\"") # Handle raw nulls if they cause issues
-
-    return json_string.strip()
+    try:
+        python_dict = json.loads(json_string)
+        return json.dumps(python_dict)
+    except json.JSONDecodeError as e:
+        print(f"[Agent] Error parsing JSON with regex replacement: {e}")
+        return ""
 
 # --- 3. THE "PERSONALITY" PROMPT ---
 def create_chat_prompt(messages, home_location: str | None = None, profile_facts: dict | None = None):
