@@ -7,7 +7,7 @@ import { AppContext } from "../contexts/AppContext";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 
 export default function ChatScreen() {
-	const { serverIP } = useContext(AppContext);
+	const { serverIP, homeLocation } = useContext(AppContext);
 	const [recording, setRecording] = useState(null);
 	const [permissionResponse, requestPermission] = Audio.usePermissions();
 	const [isProcessing, setIsProcessing] = useState(false);
@@ -119,7 +119,8 @@ export default function ChatScreen() {
 			const chatPayload = {
 				message: userText,
 				history: conversationHistory,
-				source: "voice"
+				source: "voice",
+				home_location: homeLocation
 			};
 
 			const chatResponse = await fetch(CHAT_URL, {
@@ -173,7 +174,8 @@ export default function ChatScreen() {
 			const chatPayload = {
 				message: userText,
 				history: conversationHistory,
-				source: "text"
+				source: "text",
+				home_location: homeLocation
 			};
 			const chatResponse = await fetch(CHAT_URL, {
 				method: "POST",
@@ -232,6 +234,7 @@ export default function ChatScreen() {
 
 				<View style={ styles.inputContainer }>
 					<TextInput
+						multiline
 						style={ styles.textInput }
 						value={ textInput }
 						onChangeText={ setTextInput }

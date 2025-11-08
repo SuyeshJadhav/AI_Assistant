@@ -7,6 +7,7 @@ export const AppContext = React.createContext();
 export const AppProvider = ({ children }) => {
 	const [serverIP, setServerIP] = useState(process.env.EXPO_PUBLIC_SERVER_IP)
 	const [serverStatus, setServerStatus] = useState('unknown');
+	const [homeLocation, setHomeLocation] = useState('');
 
 	const checkServerStatus = async (ip) => {
 		if (!ip) {
@@ -38,20 +39,20 @@ export const AppProvider = ({ children }) => {
 		}
 	}
 
-
 	useEffect(() => {
 		// Load the saved IP from storage when the app starts
-		const loadIP = async () => {
-			const ip = await AsyncStorage.getItem('serverIP');
-			if (ip) {
-				setServerIP(ip);
-			} else {
-				// Fallback to the .env variable if nothing is saved
-				setServerIP(process.env.EXPO_PUBLIC_SERVER_IP || '');
-				await checkServerStatus(ip || process.env.EXPO_PUBLIC_SERVER_IP);
-			}
+		const loadData = async () => {
+			let ip = await AsyncStorage.getItem('serverIP');
+			let location = await AsyncStorage.getItem('homeLocation');
+
+			if (!ip) ip = process.env.EXPO_PUBLIC_SERVER_IP || '';
+			if (!location) location = '';
+
+			setServerIP(ip);
+			setHomeLocation(location);
+			await checkServerStatus(ip);
 		};
-		loadIP();
+		loadData();
 	}, [])
 
 	const saveServerIP = async (ip) => {
@@ -61,8 +62,13 @@ export const AppProvider = ({ children }) => {
 		await checkServerStatus(ip);
 	}
 
+	const saveHomeLocation = async (location) => {
+		await AsyncStorage.setItem('homeLocation', location);
+		setHomeLocation(location);
+	}
+
 	return (
-		<AppContext.Provider value={ { serverIP, saveServerIP, serverStatus, checkServerStatus } }>
+		<AppContext.Provider value={ { serverIP, saveServerIP, serverStatus, checkServerStatus, homeLocation, saveHomeLocation } }>
 			{ children }
 		</AppContext.Provider>
 	);
