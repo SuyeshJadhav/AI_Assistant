@@ -172,20 +172,30 @@ def lookup_coordinates(location_query: str) -> str:
             
     except requests.exceptions.RequestException as e:
         return f"Error: Could not connect to location service: {e}"
-    
-def update_user_profile(key: str, value: str) -> str:
+
+def update_user_profile(key: str, value: str, source: str = 'user_direct', confidence: float = 1.0 ) -> str:
     """
     Use this tool to add or update a single fact about the user in their profile.
     - key: The unqiue name of the fact (e.g., 'job_title', 'son_name').
     - value: The data to be stored.
+    - source: (Optional) How the fact was learned. Defaults to 'user_direct'.
+    - confidence: (Optional) How
     This will overwrite any existing fact with the same key.
     Returns a confirmation message
     """
     try: 
         with sqlite3.connect(DB_FILE) as conn:
             cursor = conn.cursor()
-            sql = "INSERT OR REPLACE INTO user_profile (key, value) VALUES (?, ?)"
-            cursor.execute(sql, (key.strip(), value.strip()))
+            now = datetime.datetime.now()
+            sql = """
+            INSERT OR REPLACE INTO user_profile 
+                (key, value, source, confidence, last_verified_at, created_at, last_updated)
+            VALUES 
+                (?, ?, ?, ?, ?, 
+                 COALESCE((SELECT created_at FROM user_profile WHERE key = ?), ?), 
+                 ?)
+            """
+            cursor.execute(sql, (key.strip(), value.strip(), source, confidence, now, key.strip(), now))
             conn.commit()
         return f"Profile updated: '{key}' is now '{value}'."
     
@@ -196,16 +206,23 @@ def retrieve_all_profile_facts() -> dict:
     """
     Fetches all key-value pairs from the user_profile table.
     This is used to "prime" the agent's brain.
+    Returns a dictionary of dictionaries, where each key is the fact's key.
     """
     facts = {}
     try:
         with sqlite3.connect(DB_FILE) as conn:
+            conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
-            sql = "SELECT key, value FROM user_profile"
+            sql = "SELECT key, value, source, confidence, last_verified_at FROM user_profile"
             cursor.execute(sql)
             rows = cursor.fetchall()
             for row in rows:
-                facts[row[0]] = row[1]
+                facts[row['key']] = {
+                    'value': row['value'],
+                    'source': row['source'],
+                    'confidence': row['confidence'],
+                    'last_verified_at': row['last_verified_at']
+                }
         return facts
     except sqlite3.Error as e:
         print(f"Error retrieving user profile: {e}")

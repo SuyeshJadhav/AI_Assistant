@@ -1,5 +1,3 @@
-# In local-ai-assistant/agent.py
-
 import json
 import re
 from helper import ask_llm
@@ -74,72 +72,80 @@ available_tools = {
 }
 
 # --- 2. JSON EXTRACTOR ---
-def extract_json_from_string(text: str) -> str:
+def extract_json_with_validation(text: str) -> dict | None:
     """
-    Extracts the first valid JSON block and cleans it of common LLM errors.
+    Enhanced JSON extraction with validation and repair attempts.
     """
-    # 1. Find the JSON block
+    # Try to find JSON block
     match = re.search(r'\{.*\}', text, re.DOTALL)
     if not match:
-        print(f"[Agent] No JSON block found in text: {text}")
-        return ""
-
+        return None
+    
     json_string = match.group(0)
     
-    # 2. Handle markdown
-    if json_string.startswith('```json'):
-        json_string = json_string[7:-3]
+    # Remove markdown
+    if json_string.startswith('```'):
+        json_string = re.sub(r'^```json?\s*|\s*```$', '', json_string, flags=re.MULTILINE)
     
-    # 3. Remove comments (// ...)
-    json_string = re.sub(r"//.*", "", json_string)
+    # Remove comments
+    json_string = re.sub(r'//.*|/\*.*?\*/', '', json_string, flags=re.DOTALL)
     
-    # 4. Use a regex to replace single quotes with double quotes,
-    # but only when they are not part of a word.
-    # This is a more robust way to handle apostrophes.
-    json_string = re.sub(r"(?<!\w)'|'(?!\w)", '"', json_string)
+    # Fix common issues
+    json_string = json_string.strip()
     
     try:
-        python_dict = json.loads(json_string)
-        return json.dumps(python_dict)
+        return json.loads(json_string)
     except json.JSONDecodeError as e:
-        print(f"[Agent] Error parsing JSON with regex replacement: {e}")
-        return ""
+        # Try to fix single quotes
+        try:
+            fixed = re.sub(r"(?<!\w)'|'(?!\w)", '"', json_string)
+            return json.loads(fixed)
+        except:
+            print(f"[Agent] Failed to parse JSON: {e}")
+            return None
 
 # --- 3. THE "PERSONALITY" PROMPT ---
-def create_chat_prompt(messages, home_location: str | None = None, profile_facts: dict | None = None):
-    """
-    Creates a prompt for the FINAL CHAT response, injecting all context.
-    """
-    location_context = "The user has not set a home location."
+def create_chat_prompt(messages, home_location: str | None = None, profile_facts: dict | None = None, session_id: str | None = None):
+    """Creates a prompt for the FINAL CHAT response, injecting all context."""
+    location_context = "No home location set."
     if home_location:
-        location_context = f"The user's home location is '{home_location}'."
+        location_context = f"User's home location: '{home_location}'"
 
-    profile_context = "You have no personal information saved for this user."
+    profile_context = "No personal information stored."
     if profile_facts:
-        profile_context = f"""
-        You have the following facts stored about the user:
-        {json.dumps(profile_facts, indent=2)}
-        You MUST use this information to answer any personal questions and
-        make your general responses more context-aware.
-        """
+        profile_context = f"USER PROFILE:\n{json.dumps(profile_facts, indent=2)}"
+        
+    # NEW: Add recent conversation context
+    conversation_context = ""
+    if session_id:
+        from features import ConversationMemory
+        conv_memory = ConversationMemory()
+        recent_turns = conv_memory.get_recent_context(session_id, n_turns=3)
+        
+        if recent_turns:
+            conversation_context = "\n**RECENT CONVERSATION:**\n"
+            for turn in recent_turns:
+                conversation_context += f"User: {turn['user']}\nYou: {turn['assistant']}\n"
+    
 
-    system_prompt = f"""
-    You are a helpful, personal assistant.
-    
-    **USER PROFILE CONTEXT:**
+    system_prompt = f"""You are a helpful personal assistant with memory.
+
     {profile_context}
-    
-    **USER'S HOME LOCATION CONTEXT:**
+
     {location_context}
-    
-    Given this context, provide a direct, helpful, and conversational response
-    to the user's last message. Do not output JSON.
-    """
+
+    Instructions:
+    - Use the profile information to personalize responses
+    - Be conversational and natural
+    - Reference past information when relevant
+    - Don't mention the technical details of how you remember things
+
+    Respond naturally to the user's message:"""
     
     prompt_messages = [{'role': 'system', 'content': system_prompt}]
     
     for msg in messages:
-        if msg['role'] != 'observation': # Don't show observations to the chat model
+        if msg['role'] != 'observation':
             prompt_messages.append(msg)
     
     return prompt_messages
@@ -147,63 +153,82 @@ def create_chat_prompt(messages, home_location: str | None = None, profile_facts
 # --- 4. THE "BRAIN" (TOOL-CHOOSER) PROMPT ---
 def create_agent_prompt(messages, home_location: str | None = None):
     """
-    Creates the system prompt for the ReAct (tool-choosing) agent.
-    This prompt does NOT get the profile facts, only the rules.
+    IMPROVED: More explicit JSON formatting instructions with examples.
     """
     
     tool_definitions = []
     for tool_name, tool_info in available_tools.items():
-        tool_definitions.append(json.dumps({
+        tool_definitions.append({
             "name": tool_name,
             "description": tool_info["description"],
             "parameters": tool_info["parameters"]
-        }))
+        })
     
-    location_context = "The user has not set a home location."
+    location_context = ""
     if home_location:
-        location_context = f"The user's home location is '{home_location}'. You MUST use this as the 'context' parameter for `lookup_coordinates`."
+        location_context = f"\n**USER'S HOME LOCATION:** '{home_location}'\nWhen searching for locations, use this as context."
 
-    system_prompt = f"""
-    You are a helpful assistant that functions as a ReAct (Reasoning and Acting) agent.
-    Your job is to break down a user's request into a series of steps and choose the single best tool for the *next* step.
-    
-    **USER PROFILE CONTEXT:**
-    - You will NOT be shown the user's profile facts here. Your job is ONLY to choose a tool.
-    - If the user asks a personal question (like "what's my son's name?"), you must assume the 
-      'CHAT' tool will have access to the facts, and you MUST choose 'CHAT'.
+    system_prompt = f"""You are a ReAct agent. You MUST respond with ONLY valid JSON. NO other text.
 
-    You have access to the following tools:
-    {tool_definitions}
+**AVAILABLE TOOLS:**
+{json.dumps(tool_definitions, indent=2)}
 
-    **RULES OF THOUGHT:**
-    1.  **PRIORITY 1: Location Reminder:** If the request contains a task AND a location (e.g., "remind me to... near..."), your priority is the location-based workflow.
-    2.  **PRIORITY 2: Standard To-Do:** If the request is a task with NO location, use `add_todo`.
-    3.  **PRIORITY 3: Memory (Store):** If the request is to *store* a new fact, use `remember_fact`.
-    4.  **PRIORITY 4: CHAT / PROFILE QUESTIONS:**
-        - If the request is general conversation (like 'hello').
-        - OR, if it's a direct question about the user's personal profile (like "what's my son's name?" or "what's my hobby?").
-        - You MUST use the `CHAT` tool.
-    5.  **FINAL STEP:** When the entire request is finished, you MUST use `FINAL_ANSWER`.
+**DECISION RULES:**
+1. Personal questions (about user's family, preferences, etc.) → Use "CHAT"
+2. Store new fact → Use "remember_fact" 
+3. Add task WITHOUT location → Use "add_todo"
+4. Add task WITH location → Use "lookup_coordinates" then "add_location_reminder"
+5. Done with all steps → Use "FINAL_ANSWER"
 
-    **CRITICAL SEARCH STRATEGY & ERROR HANDLING:**
-    - If `lookup_coordinates` returns 'Error: Location not found', your next action MUST be to try again with an EMPTY string `""` for the `context`.
-    - If the *second* attempt also fails, only then should you use `FINAL_ANSWER`.
+**CRITICAL:** If lookup_coordinates returns "Error: Location not found", retry with empty string "" for context.
 
-    **YOUR RESPONSE:**
-    - You must respond in a single, valid JSON object, and nothing else.
-    - Example (Chat):
-      {{
-          "thought": "The user is asking a direct question. I must use the CHAT tool.",
-          "action": {{
-              "tool_name": "CHAT"
-          }}
-      }}
-    
-    **USER'S HOME LOCATION CONTEXT:**
-    {location_context}
-    
-    Begin!
-    """
+{location_context}
+
+**YOUR RESPONSE FORMAT (NOTHING ELSE):**
+{{
+    "thought": "Your reasoning here",
+    "action": {{
+        "tool_name": "TOOL_NAME",
+        "parameters": {{}}
+    }}
+}}
+
+**EXAMPLES:**
+
+Example 1 - Chat:
+{{
+    "thought": "User is asking about their son. This is personal info. Use CHAT.",
+    "action": {{"tool_name": "CHAT"}}
+}}
+
+Example 2 - Store fact:
+{{
+    "thought": "User wants me to remember their car color. Use remember_fact.",
+    "action": {{
+        "tool_name": "remember_fact",
+        "parameters": {{"entity": "my car", "attribute": "color", "value": "blue"}}
+    }}
+}}
+
+Example 3 - Add todo:
+{{
+    "thought": "User wants to add a task. No location mentioned. Use add_todo.",
+    "action": {{
+        "tool_name": "add_todo",
+        "parameters": {{"task": "buy groceries"}}
+    }}
+}}
+
+Example 4 - Location reminder:
+{{
+    "thought": "Task has location. First I need coordinates. Use lookup_coordinates.",
+    "action": {{
+        "tool_name": "lookup_coordinates", 
+        "parameters": {{"location_query": "Food Lion near Raleigh, NC"}}
+    }}
+}}
+
+RESPOND WITH JSON ONLY. NO MARKDOWN. NO EXPLANATION."""
     
     prompt_messages = [{'role': 'system', 'content': system_prompt}]
     
@@ -220,94 +245,87 @@ def create_agent_prompt(messages, home_location: str | None = None):
 # --- 5. THE MAIN AGENT LOOP ---
 def run_agent(user_input, history, home_location: str | None = None):
     """
-    This is the ReAct agent brain.
-    It loops, calling tools until it has a final answer.
+    Enhanced ReAct agent with better error handling.
     """
-    
     messages = list(history)
     messages.append({'role': 'user', 'content': user_input})
     
-    final_response = "Error: Agent loop finished without a final answer."
+    final_response = "I encountered an error processing your request."
     is_chat = False
     
-    for _ in range(5):
-        # 1. Call the "Brain" (Reasoner) prompt
+    MAX_ITERATIONS = 6  # Increased for complex tasks
+    
+    for iteration in range(MAX_ITERATIONS):
+        print(f"\n[Agent] Iteration {iteration + 1}/{MAX_ITERATIONS}")
+        
+        # Get agent decision
         prompt = create_agent_prompt(messages, home_location)
+        llm_response = ask_llm(prompt, model='phi3:mini')
         
-        # We use a fast model for the brain's decisions
-        llm_response = ask_llm(prompt, model='phi3:mini') 
+        # Parse decision
+        decision = extract_json_with_validation(llm_response)
         
-        try:
-            json_string = extract_json_from_string(llm_response)
-            
-            # --- THIS IS THE NEW LOGIC ---
-            if not json_string:
-                # The "Brain" (phi3:mini) failed to output JSON.
-                # This means it's contaminated and is trying to CHAT directly.
-                # We will "catch" this failure and manually force the CHAT action.
-                print(f"[Agent] No JSON found. Assuming CHAT action. Raw response: {llm_response}")
-                
-                # --- Manually trigger the CHAT logic ---
-                print("[Agent] CHAT action chosen (by failure). Fetching profile for 'Answerer'...")
-                profile_facts = retrieve_all_profile_facts()
-                
-                # Create the *new* chat-specific prompt
-                chat_prompt = create_chat_prompt(messages, home_location, profile_facts)
-                
-                # Call the LLM with the *full* context to get the final answer
-                final_response = ask_llm(chat_prompt) # Use default (or larger) model
-                is_chat = True
-                break # Exit loop
-            # --- END OF NEW LOGGIC ---
-                
-            # If JSON *was* found, proceed as normal
-            decision = json.loads(json_string)
-            print(f"[Agent] Decision: {json.dumps(decision, indent=2)}")
-            
-            thought = decision.get("thought")
-            action = decision.get("action", {})
-            tool_name = action.get("tool_name")
-            parameters = action.get("parameters", {})
-
-            messages.append({'role': 'assistant', 'content': json.dumps(decision, indent=2)})
-            
-            # 2. Check for CHAT (if the JSON was successful)
-            if tool_name == "CHAT":
-                print("[Agent] CHAT action chosen (by success). Fetching profile for 'Answerer'...")
-                profile_facts = retrieve_all_profile_facts()
-                chat_prompt = create_chat_prompt(messages, home_location, profile_facts)
-                final_response = ask_llm(chat_prompt, model='phi3:medium') # Use a larger model for chat
-                is_chat = True
-                break # Exit loop
-
-            # ... (Rest of the FINAL_ANSWER and tool-running logic is unchanged) ...
-            if tool_name == "FINAL_ANSWER":
-                final_response = thought # Default to the final thought
-                for msg in reversed(messages):
-                    if msg['role'] == 'observation':
-                        final_response = msg['content']
-                        break
-                is_chat = False
-                break # Exit loop
-
-            if tool_name in available_tools:
-                tool_function = available_tools[tool_name]["function"]
-                try:
-                    tool_result = tool_function(**parameters)
-                    observation = str(tool_result)
-                except TypeError as e:
-                    observation = f"Error: Mismatched parameters for {tool_name}. Details: {e}"
-                    print(f"[Agent] Tool Error: {observation}")
-                
-                messages.append({'role': 'observation', 'content': observation})
-                
-            else:
-                observation = f"Error: Agent decided on an unknown action: {tool_name}"
-                messages.append({'role': 'observation', 'content': observation})
+        if not decision:
+            print(f"[Agent] Failed to parse JSON. Raw: {llm_response[:200]}")
+            # Fallback to CHAT
+            print("[Agent] Falling back to CHAT mode")
+            profile_facts = retrieve_all_profile_facts()
+            chat_prompt = create_chat_prompt(messages, home_location, profile_facts)
+            final_response = ask_llm(chat_prompt, model='llama3.2')
+            is_chat = True
+            break
         
-        except (json.JSONDecodeError, KeyError) as e:
-            print(f"[Agent] Error processing agent response: {e}\nRaw Response: {llm_response}")
-            observation = "Error: Malformed JSON response from agent."
-            messages.append({'role': 'observation', 'content': f"{observation}\nRaw data: {llm_response}"})
-
+        print(f"[Agent] Decision: {json.dumps(decision, indent=2)}")
+        
+        thought = decision.get("thought", "")
+        action = decision.get("action", {})
+        tool_name = action.get("tool_name")
+        parameters = action.get("parameters", {})
+        
+        messages.append({'role': 'assistant', 'content': json.dumps(decision, indent=2)})
+        
+        # Handle CHAT
+        if tool_name == "CHAT":
+            print("[Agent] CHAT action. Loading profile...")
+            profile_facts = retrieve_all_profile_facts()
+            chat_prompt = create_chat_prompt(messages, home_location, profile_facts)
+            final_response = ask_llm(chat_prompt, model='llama3.2')
+            is_chat = True
+            break
+        
+        # Handle FINAL_ANSWER
+        if tool_name == "FINAL_ANSWER":
+            final_response = thought
+            # Get the last observation if available
+            for msg in reversed(messages):
+                if msg['role'] == 'observation':
+                    final_response = msg['content']
+                    break
+            is_chat = False
+            break
+        
+        # Execute tool
+        if tool_name in available_tools:
+            tool_function = available_tools[tool_name]["function"]
+            try:
+                print(f"[Agent] Executing {tool_name} with params: {parameters}")
+                tool_result = tool_function(**parameters)
+                observation = str(tool_result)
+                print(f"[Agent] Tool result: {observation}")
+            except TypeError as e:
+                observation = f"Error: Invalid parameters for {tool_name}. {str(e)}"
+                print(f"[Agent] {observation}")
+            except Exception as e:
+                observation = f"Error executing {tool_name}: {str(e)}"
+                print(f"[Agent] {observation}")
+            
+            messages.append({'role': 'observation', 'content': observation})
+        else:
+            observation = f"Error: Unknown tool '{tool_name}'"
+            messages.append({'role': 'observation', 'content': observation})
+            print(f"[Agent] {observation}")
+    
+    if iteration == MAX_ITERATIONS - 1:
+        print("[Agent] WARNING: Reached max iterations")
+    
     return final_response, is_chat

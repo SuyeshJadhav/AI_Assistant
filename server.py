@@ -83,6 +83,12 @@ class ToDoRequest(BaseModel):
 class ProfileRequest(BaseModel):
     document: str
     
+# Define a request model for location checking
+class LocationCheckRequest(BaseModel):
+    latitude: float
+    longitude: float
+    radius: int = 500  # meters
+    
 # Define a "route" for the root URL ("/").
 # This is what you see when you visit the main page.
 @app.get("/")
@@ -221,9 +227,9 @@ async def update_profile_from_doc(request: ProfileRequest):
     try:
         response = ask_llm([{"role": "user", "content": ingestion_prompt}], model="phi3:medium")
         # We need our JSON extractor from the agent
-        from agent import extract_json_from_string
-        json_string = extract_json_from_string(response)
-        facts = json.loads(json_string)
+        from agent import extract_json_with_validation
+        json_string = extract_json_with_validation(response)
+        facts = json.loads(json.dumps(json_string))
         
         # 3. Save facts to the database
         count = 0
@@ -236,3 +242,328 @@ async def update_profile_from_doc(request: ProfileRequest):
     except Exception as e:
         print(f"[Server] Profile ingestion failed: {e}")
         return {"status": "error", "message": f"Failed to parse or save profile: {e}"}
+    
+# --- STATS ENDPOINT ---
+@app.get("/stats")
+def get_assistant_stats():
+    """
+    Returns statistics about the assistant's memory and data.
+    """
+    import sqlite3
+    
+    try:
+        with sqlite3.connect('assistant_memory.db') as conn:
+            cursor = conn.cursor()
+            
+            # Count facts
+            cursor.execute("SELECT COUNT(*) FROM memory")
+            total_facts = cursor.fetchone()[0]
+            
+            # Count pending todos
+            cursor.execute("SELECT COUNT(*) FROM todos WHERE status = 'pending'")
+            pending_todos = cursor.fetchone()[0]
+            
+            # Count completed todos
+            cursor.execute("SELECT COUNT(*) FROM todos WHERE status = 'complete'")
+            completed_todos = cursor.fetchone()[0]
+            
+            # Count profile entries
+            cursor.execute("SELECT COUNT(*) FROM user_profile")
+            profile_entries = cursor.fetchone()[0]
+            
+            # Count location reminders
+            cursor.execute("SELECT COUNT(*) FROM location_reminders WHERE status = 'pending'")
+            location_reminders = cursor.fetchone()[0]
+            
+            # Count conversations (if table exists)
+            try:
+                cursor.execute("SELECT COUNT(*) FROM conversations")
+                conversations = cursor.fetchone()[0]
+            except:
+                conversations = 0
+            
+            return {
+                "total_facts": total_facts,
+                "pending_todos": pending_todos,
+                "completed_todos": completed_todos,
+                "profile_entries": profile_entries,
+                "location_reminders": location_reminders,
+                "conversations": conversations,
+            }
+    except Exception as e:
+        print(f"Error getting stats: {e}")
+        return {
+            "total_facts": 0,
+            "pending_todos": 0,
+            "completed_todos": 0,
+            "profile_entries": 0,
+            "location_reminders": 0,
+            "conversations": 0,
+        }
+        
+# --- CHECK LOCATION REMINDERS ---
+@app.post("/check-location-reminders")
+def check_location_reminders(request: LocationCheckRequest):
+    """
+    Check if user is near any location-based reminders.
+    """
+    import sqlite3
+    import math
+    
+    def haversine_distance(lat1, lon1, lat2, lon2):
+        """Calculate distance between two points in meters."""
+        R = 6371000  # Earth's radius in meters
+        
+        phi1 = math.radians(lat1)
+        phi2 = math.radians(lat2)
+        delta_phi = math.radians(lat2 - lat1)
+        delta_lambda = math.radians(lon2 - lon1)
+        
+        a = math.sin(delta_phi/2)**2 + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda/2)**2
+        c = 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+        
+        return R * c
+    
+    try:
+        with sqlite3.connect('assistant_memory.db') as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT id, task, latitude, longitude 
+                FROM location_reminders 
+                WHERE status = 'pending'
+            """)
+            
+            nearby_reminders = []
+            
+            for row in cursor.fetchall():
+                reminder_id, task, lat, lon = row
+                distance = haversine_distance(
+                    request.latitude, 
+                    request.longitude, 
+                    lat, 
+                    lon
+                )
+                
+                if distance <= request.radius:
+                    nearby_reminders.append({
+                        "id": reminder_id,
+                        "task": task,
+                        "distance": round(distance, 2)
+                    })
+            
+            return {"reminders": nearby_reminders}
+    
+    except Exception as e:
+        print(f"Error checking location reminders: {e}")
+        return {"reminders": []}
+
+# --- CHECK OVERDUE TODOS ---
+@app.get("/check-overdue-todos")
+def check_overdue_todos():
+    """
+    Returns todos that have been pending for more than 7 days.
+    """
+    import sqlite3
+    from datetime import datetime, timedelta
+    
+    threshold = datetime.now() - timedelta(days=7)
+    
+    try:
+        with sqlite3.connect('assistant_memory.db') as conn:
+            cursor = conn.cursor()
+            cursor.execute("""
+                SELECT task, created_at 
+                FROM todos 
+                WHERE status = 'pending' 
+                AND created_at < ?
+                ORDER BY created_at ASC
+            """, (threshold.isoformat(),))
+            
+            overdue = []
+            for row in cursor.fetchall():
+                task, created_at = row
+                created_date = datetime.fromisoformat(created_at)
+                days_old = (datetime.now() - created_date).days
+                overdue.append({
+                    "task": task,
+                    "days_pending": days_old
+                })
+            
+            return {"overdue": overdue}
+    
+    except Exception as e:
+        print(f"Error checking overdue todos: {e}")
+        return {"overdue": []}
+
+# --- DAILY SUMMARY ---
+@app.get("/daily-summary")
+def get_daily_summary():
+    """
+    Generate a daily summary for the user.
+    """
+    import sqlite3
+    from helper import ask_llm
+    
+    try:
+        with sqlite3.connect('assistant_memory.db') as conn:
+            cursor = conn.cursor()
+            
+            # Get pending todos
+            cursor.execute("SELECT task FROM todos WHERE status = 'pending' LIMIT 5")
+            pending_tasks = [row[0] for row in cursor.fetchall()]
+            
+            # Get recent profile updates
+            cursor.execute("""
+                SELECT key, value 
+                FROM user_profile 
+                ORDER BY last_updated DESC 
+                LIMIT 5
+            """)
+            recent_profile = cursor.fetchall()
+            
+            # Get location reminders
+            cursor.execute("""
+                SELECT task 
+                FROM location_reminders 
+                WHERE status = 'pending' 
+                LIMIT 3
+            """)
+            location_tasks = [row[0] for row in cursor.fetchall()]
+        
+        # Generate summary using LLM
+        summary_prompt = f"""
+        Create a brief, friendly daily summary for the user based on this information:
+        
+        Pending Tasks: {', '.join(pending_tasks) if pending_tasks else 'None'}
+        Location Reminders: {', '.join(location_tasks) if location_tasks else 'None'}
+        
+        Keep it under 100 words and encouraging. Focus on what's important for today.
+        """
+        
+        messages = [{"role": "user", "content": summary_prompt}]
+        summary = ask_llm(messages, model='llama3.2')
+        
+        return {"summary": summary}
+    
+    except Exception as e:
+        print(f"Error generating daily summary: {e}")
+        return {"summary": "Good morning! Have a great day!"}
+
+# --- EXPORT MEMORY ---
+@app.get("/export-memory")
+def export_memory():
+    """
+    Export all memory to a JSON backup file.
+    """
+    import sqlite3
+    from datetime import datetime
+    
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_file = f"memory_backup_{timestamp}.json"
+    
+    try:
+        backup_data = {
+            "timestamp": datetime.now().isoformat(),
+            "data": {}
+        }
+        
+        with sqlite3.connect('assistant_memory.db') as conn:
+            cursor = conn.cursor()
+            
+            # Export each table
+            tables = ['memory', 'todos', 'location_reminders', 'user_profile']
+            
+            for table in tables:
+                cursor.execute(f"SELECT * FROM {table}")
+                columns = [description[0] for description in cursor.description]
+                rows = cursor.fetchall()
+                
+                backup_data["data"][table] = [
+                    dict(zip(columns, row)) for row in rows
+                ]
+        
+        # Save to file
+        with open(backup_file, 'w') as f:
+            json.dump(backup_data, f, indent=2)
+        
+        return {
+            "status": "success",
+            "filepath": backup_file,
+            "records": sum(len(v) for v in backup_data["data"].values())
+        }
+    
+    except Exception as e:
+        print(f"Error exporting memory: {e}")
+        return {"status": "error", "message": str(e)}
+
+
+# --- CLEAR MEMORY ---
+@app.post("/clear-memory")
+def clear_memory():
+    """
+    Clear all data from the database (DANGEROUS!).
+    """
+    import sqlite3
+    
+    try:
+        with sqlite3.connect('assistant_memory.db') as conn:
+            cursor = conn.cursor()
+            
+            # Clear all tables
+            tables = ['memory', 'todos', 'location_reminders', 'user_profile', 'conversations', 'corrections']
+            
+            for table in tables:
+                try:
+                    cursor.execute(f"DELETE FROM {table}")
+                except sqlite3.OperationalError:
+                    # Table might not exist
+                    pass
+            
+            conn.commit()
+        
+        return {"status": "success", "message": "All memory cleared"}
+    
+    except Exception as e:
+        print(f"Error clearing memory: {e}")
+        return {"status": "error", "message": str(e)}
+
+# --- CONTEXTUAL SUGGESTIONS ---
+@app.post("/get-suggestions")
+def get_suggestions(request: ChatRequest):
+    """
+    Generate contextual suggestions based on the conversation.
+    """
+    from helper import ask_llm
+    
+    user_message = request.message
+    
+    # Use LLM to generate smart suggestions
+    prompt = f"""
+    Based on this user message, suggest 3 short follow-up actions or questions (each under 40 characters).
+    Return ONLY a JSON array of strings, nothing else.
+    
+    User message: "{user_message}"
+    
+    Examples:
+    - If they mentioned a task: ["Add to to-do list", "Set a reminder", "Tell me more"]
+    - If they asked about facts: ["What else do you know?", "Update this info", "Search for more"]
+    """
+    
+    try:
+        response = ask_llm([{"role": "user", "content": prompt}], model='phi3:mini')
+        
+        # Parse JSON response
+        from agent import extract_json_with_validation
+        json_str = extract_json_with_validation(response)
+        if json_str:
+            suggestions = json_str
+            return {"suggestions": suggestions[:3]}  # Max 3
+    except:
+        pass
+    
+    # Fallback suggestions
+    return {"suggestions": [
+        "Tell me more",
+        "Add a reminder",
+        "What else?"
+    ]}
