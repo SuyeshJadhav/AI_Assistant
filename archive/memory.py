@@ -4,142 +4,9 @@ import sqlite3
 from datetime import datetime
 from sentence_transformers import SentenceTransformer
 import json
+from database.setup import initialize_memory
 
 DB_FILE = 'assistant_memory.db'
-
-def initialize_memory():
-    """
-    Sets up database and creates necessary tables if they don't exist.
-    This function acts as the initial setup for the assistant's long-term memory.
-    """    
-    with sqlite3.connect(DB_FILE) as conn:
-        cursor = conn.cursor()
-        
-        # --- ORIGINAL TABLES ---
-        
-        # Table 1: General memory (facts)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS memory (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                entity TEXT NOT NULL,
-                attribute TEXT NOT NULL,
-                value TEXT NOT NULL,
-                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(entity, attribute)
-            )
-        ''')
-        
-        # Table 2: To-do items
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS todos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                task TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending',
-                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                completed_at TIMESTAMP
-            )
-        ''')
-        
-        # Table 3: Location-based reminders
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS location_reminders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                task TEXT NOT NULL,
-                latitude REAL NOT NULL,
-                longitude REAL NOT NULL,
-                radius INTEGER DEFAULT 500,
-                status TEXT NOT NULL DEFAULT 'pending',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                triggered_at TIMESTAMP
-            )
-        ''')
-        
-        # Table 4: User profile information
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS user_profile (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL,
-                last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # --- NEW ADVANCED FEATURE TABLES ---
-        
-        # Table 5: Conversation history (for multi-turn memory)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS conversations (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id TEXT NOT NULL,
-                user_message TEXT NOT NULL,
-                assistant_message TEXT NOT NULL,
-                summary TEXT,
-                topics TEXT,
-                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                INDEX idx_session (session_id)
-            )
-        ''')
-        
-        # Table 6: User corrections (for learning)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS corrections (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                original_response TEXT NOT NULL,
-                user_correction TEXT NOT NULL,
-                context TEXT,
-                timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # Table 7: Notification history (to avoid duplicate notifications)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS notification_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                notification_type TEXT NOT NULL,
-                content TEXT NOT NULL,
-                sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # Table 8: User preferences and settings
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS user_settings (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL,
-                last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-        
-        # --- CREATE INDEXES FOR BETTER PERFORMANCE ---
-        
-        # Index for faster todo queries
-        cursor.execute('''
-            CREATE INDEX IF NOT EXISTS idx_todos_status 
-            ON todos(status)
-        ''')
-        
-        # Index for faster location queries
-        cursor.execute('''
-            CREATE INDEX IF NOT EXISTS idx_location_status 
-            ON location_reminders(status)
-        ''')
-        
-        # Index for faster conversation queries
-        cursor.execute('''
-            CREATE INDEX IF NOT EXISTS idx_conversations_session 
-            ON conversations(session_id, timestamp DESC)
-        ''')
-        
-        conn.commit()
-    
-    print("✅ Memory database initialized with all tables.")
-    print("   - memory (facts)")
-    print("   - todos")
-    print("   - location_reminders")
-    print("   - user_profile")
-    print("   - conversations")
-    print("   - corrections")
-    print("   - notification_history")
-    print("   - user_settings")
 
 def migrate_existing_data():
     """
@@ -258,81 +125,6 @@ def vacuum_database():
         conn.execute("VACUUM")
     print("✅ Database optimized (VACUUM completed)")
 
-class MemoryManager:
-    """
-    Combines SQLite for structured data with chromadb for semantic search.
-    """
-    def __init__(self) -> None:
-        # SQLite for structured data (eg. facts, to-dos,etc.)
-        self.db_file = DB_FILE
-        
-        # ChromaDB for semantic memory
-        self.chroma_client = chromadb.Client(Settings(
-            persist_directory="./chroma_db",
-            anonymized_telemetry=False
-        ))
-        
-        self.memory_collection = self.chroma_client.get_or_create_collection(
-            name="assistant_memory",
-            metadata={"description": "Semantic search memory for the personal assistant"}
-        )
-        
-        # Load embedding model that runs locally
-        print("[MEMORY] Loading embedding model...")
-        self.embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
-        print("[MEMORY] Embedding model loaded.")
-    
-    def add_semantic_memory(self, text: str, metadata: dict = {}):
-        """
-        Store a memory with semantic search capability.
-        
-        Args: 
-            text: The memory content.
-            metadata: Additional context (category, timestamp, etc.)
-        """
-        if metadata is None:
-            metadata = {}
-        
-        metadata['timestamp'] = datetime.now().isoformat()
-        memory_id = f"mem_{datetime.now().timestamp()}"
-        
-        # Add to ChromaDB
-        self.memory_collection.add(
-            documents=[text],
-            metadatas=[metadata],
-            ids=[memory_id]
-        )
-        
-        return f"Memory stored with ID: {memory_id}"
-    
-    def search_memories(self, query: str, n_results: int = 5) -> list:
-        """Semantic search across all memories.
-
-        Args:
-            query (str): Search query
-            n_results (int, optional): Number of results to return. Defaults to 5.
-
-        Returns:
-            list: List of relevant memories with metadata.
-        """
-        results = self.memory_collection.query(
-            query_texts=[query],
-            n_results=n_results
-        )
-        
-        memories = []
-        
-        if results['documents'] and results['documents'][0]:
-            for i, doc in enumerate(results['documents'][0]):
-                memory = {
-                    'content': doc,
-                    'metadata': results['metadatas'][0][i] if results['metadatas'] else {},
-                    'distance': results['distances'][0][i] if results['distances'] else None
-                }
-                memories.append(memory)
-                
-        return memories
-
 def get_context_for_query(self, query: str, max_memories: int = 5) -> str:
     """Get relevant context from both structured and semantic memory.
 
@@ -385,7 +177,7 @@ def consolidate_memory(self):
     Use LLM to consolidate similar memories and remove redundancies.
     This can be run periodically.
     """
-    from helper import ask_llm
+    from archive.helper import ask_llm
     
     # Get all memories
     all_results = self.memory_collection.get()

@@ -1,5 +1,5 @@
 # In test_intent.py
-from helper import classify_intent
+from archive.helper import classify_intent
 
 print("--- Intent Classification Test ---")
 print("Type any sentence to see how it's classified. Type 'exit' to quit.")

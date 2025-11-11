@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 from haversine import haversine, Unit # Import haversine
-from helper import ask_llm # Import our existing ask_llm
+from archive.helper import ask_llm # Import our existing ask_llm
 
 DB_FILE = 'assistant_memory.db'
 
@@ -161,7 +161,62 @@ class CorrectionLearner:
         
         return correction_guidance
 
-# --- FEATURE 4: Conversation Memory ---
+# --- FEATURE 4: Curiosity-Driven Questions ---
+class CuriosityEngine:
+    """
+    Scans memory for low-confidence facts and generates verification questions.
+    """
+    def __init__(self, db_file: str = DB_FILE):
+        self.db_file = db_file
+
+    def get_proactive_question(self) -> Optional[str]:
+        """
+        Finds a low-confidence fact and asks the user to verify it.
+        """
+        import json
+        from archive.helper import ask_llm
+        
+        with sqlite3.connect(self.db_file) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            
+            # Find facts with low confidence
+            cursor.execute("""
+                SELECT key, value, confidence 
+                FROM user_profile 
+                WHERE confidence < 0.9 
+                ORDER BY RANDOM() 
+                LIMIT 1
+            """)
+            fact = cursor.fetchone()
+            
+            if not fact:
+                return None
+
+            key, value, confidence = fact['key'], fact['value'], fact['confidence']
+
+            # UPDATED PROMPT: Strict constraints to prevent hallucinated conversation
+            prompt = f"""
+            Task: Generate a verification question for the user.
+            
+            Fact Context:
+            - Key: {key}
+            - Current Value: {value}
+            - Confidence: {confidence}
+            
+            Instructions:
+            1. Write a single, casual question to check if this fact is true.
+            2. OUTPUT ONLY THE QUESTION. Do not write "User:", "Assistant:", or simulate a reply.
+            3. Keep it under 20 words.
+            """
+            
+            messages = [{'role': 'user', 'content': prompt}]
+            question = ask_llm(messages, model='phi3:mini')
+            
+            # Extra safety: split by newlines and take the first line just in case
+            return question.strip().split('\n')[0]
+     
+# --- FEATURE 5: Conversation Memory ---
 class ConversationMemory:
     """
     Maintains rich conversation history with summaries.
