@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
+from config import CLEANUP_DAYS_TO_KEEP
 from database.connection import get_db_connection
 
-def cleanup_old_data(days_to_keep: int = 90):
+def cleanup_old_data(days_to_keep: int = CLEANUP_DAYS_TO_KEEP):
     """Remove old data to keep the database size manageable."""
     cutoff_date = datetime.now() - timedelta(days=days_to_keep)
     

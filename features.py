@@ -1,10 +1,10 @@
 import sqlite3
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
-from haversine import haversine, Unit # Import haversine
-from archive.helper import ask_llm # Import our existing ask_llm
+from haversine import haversine, Unit
 
-DB_FILE = 'assistant_memory.db'
+from config import DB_FILE, SMALL_LLM_MODEL
+from services.llm import ask_llm
 
 # --- FEATURE 1: Proactive Reminders ---
 class ProactiveAssistant:
@@ -173,8 +173,6 @@ class CuriosityEngine:
         """
         Finds a low-confidence fact and asks the user to verify it.
         """
-        import json
-        from archive.helper import ask_llm
         
         with sqlite3.connect(self.db_file) as conn:
             conn.row_factory = sqlite3.Row
@@ -211,7 +209,7 @@ class CuriosityEngine:
             """
             
             messages = [{'role': 'user', 'content': prompt}]
-            question = ask_llm(messages, model='phi3:mini')
+            question = ask_llm(messages, model=SMALL_LLM_MODEL)
             
             # Extra safety: split by newlines and take the first line just in case
             return question.strip().split('\n')[0]
@@ -287,7 +285,7 @@ class ConversationMemory:
         # Use our existing helper
         messages = [{'role': 'user', 'content': prompt}]
         # Using a small, fast model for summarization
-        summary = ask_llm(messages, model='phi3:mini') 
+        summary = ask_llm(messages, model=SMALL_LLM_MODEL) 
         
         # Store summary in database
         # (Implementation of storing/using summary is a future step)

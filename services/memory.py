@@ -3,32 +3,47 @@ import json
 from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer
 from datetime import datetime
-from database.connection import DB_FILE, get_db_connection
-from services.llm import ask_llm
 from typing import Optional
+
+from config import CHROMA_DB_PATH, CHROMA_COLLECTION_NAME, EMBEDDING_MODEL, DB_FILE, DEFAULT_MEMORY_RESULTS
+from database.connection import get_db_connection
+from services.llm import ask_llm
+from utils.performance import cache
 
 
 class MemoryManager:
     """
     Combines SQLite for structured data with ChromaDB for semantic search.
     """
+    _instance = None  # Singleton instance
+    
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+            cls._instance._initialized = False
+        return cls._instance
+    
     def __init__(self):
+        if self._initialized:
+            return
+            
         self.db_file = DB_FILE
         
         self.chroma_client = chromadb.Client(Settings(
-            persist_directory="./chroma_db",
+            persist_directory=CHROMA_DB_PATH,
             anonymized_telemetry=False
         ))
         
         self.memory_collection = self.chroma_client.get_or_create_collection(
-            name="assistant_memory",
+            name=CHROMA_COLLECTION_NAME,
             metadata={"description": "Semantic search memory for the personal assistant"}
         )
         
         print("[MemoryManager] Loading embedding model...")
-        self.embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
+        self.embedding_model = SentenceTransformer(EMBEDDING_MODEL)
         print("[MemoryManager] Embedding model loaded.")
-    
+        
+        self._initialized = True
 
     def add_semantic_memory(self, text: str, metadata: Optional[dict] = None):
         if metadata is None:
@@ -43,10 +58,23 @@ class MemoryManager:
         )
         return memory_id
     
-    def search_memories(self, query: str, n_results: int = 5) -> list:
+    @cache(ttl_seconds=180)  # Cache search results for 3 minutes
+    def search_memories(self, query: str, n_results: int = DEFAULT_MEMORY_RESULTS) -> list:
+        # Add validation
+        if not query or not query.strip():
+            return []
+        
+        if n_results <= 0:
+            n_results = 5
+        
+        # Check if collection has any documents
+        collection_count = self.memory_collection.count()
+        if collection_count == 0:
+            return []
+        
         results = self.memory_collection.query(
             query_texts=[query],
-            n_results=n_results
+            n_results=min(n_results, collection_count)
         )
         
         memories = []
@@ -59,17 +87,11 @@ class MemoryManager:
                 })
         return memories
 
-    # --- NEWLY RESTORED METHODS ---
-
-    def get_context_for_query(self, query: str, max_memories: int = 5) -> str:
+    def get_context_for_query(self, query: str, max_memories: int = DEFAULT_MEMORY_RESULTS) -> str:
         """Get relevant context from both structured and semantic memory."""
-        # 1. Get semantic memories 
         semantic_memories = self.search_memories(query, n_results=max_memories)
-        
-        # 2. Get structured profile data
         profile_data = self._get_profile_data()
         
-        # 3. Format context
         context_parts = []
         
         if profile_data:
@@ -82,7 +104,6 @@ class MemoryManager:
             for i, mem in enumerate(semantic_memories):
                 context_parts.append(f"{i}. {mem['content']}")
                 if mem['metadata']:
-                    # Filter out technical metadata for cleaner context
                     meta_str = ", ".join([f"{k}: {v}" for k, v in mem['metadata'].items() if k != 'timestamp'])
                     if meta_str:
                         context_parts.append(f"   ({meta_str})")
@@ -112,7 +133,6 @@ class MemoryManager:
         Memories: {json.dumps(all_results['documents'][:20])}
         Return JSON array of consolidated facts.
         """
-        # Using the new service
         response = ask_llm([{'role': 'user', 'content': prompt}], model="llama3.2")
         return "Memory consolidation complete (Simulation)."
 
@@ -122,12 +142,10 @@ class MemoryManager:
         
         with get_db_connection() as conn:
             cursor = conn.cursor()
-            # Fetch all tables
             tables = ['user_profile', 'memory', 'todos']
             structured_data = {}
             for table in tables:
                 cursor.execute(f"SELECT * FROM {table}")
-                # Convert row objects to dicts
                 structured_data[table] = [dict(row) for row in cursor.fetchall()]
 
         snapshot = {
@@ -140,3 +158,7 @@ class MemoryManager:
             json.dump(snapshot, f, indent=2)
         
         return f"Snapshot saved to {filepath}"
+
+
+# Create singleton instance
+memory_manager = MemoryManager()

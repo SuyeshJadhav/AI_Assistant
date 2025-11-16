@@ -3,11 +3,13 @@ import os
 import time
 import threading
 
-MAX_FILE_AGE = 3600 # 1 hour in seconds
-CLEANUP_INTERVAL = 1800 # 30 minutes in seconds
+from config import MAX_AUDIO_FILE_AGE, AUDIO_CLEANUP_INTERVAL, TEMP_AUDIO_DIR
 
-def start_audio_cleanup_thread(directory="audio_files"):
+def start_audio_cleanup_thread(directory=None):
     """Starts a background thread to begin cleanup of old audio files."""
+    if directory is None:
+        directory = TEMP_AUDIO_DIR
+    
     def _cleanup():
         print(f"[Audio] Starting cleanup thread for {directory}...")
         while True:
@@ -15,10 +17,10 @@ def start_audio_cleanup_thread(directory="audio_files"):
                 files = glob.glob(f"{directory}/*.wav")
                 now = time.time()
                 for f in files:
-                    if now - os.path.getmtime(f) > MAX_FILE_AGE:
+                    if now - os.path.getmtime(f) > MAX_AUDIO_FILE_AGE:
                         os.remove(f)
                         print(f"[Audio] Deleted old file: {f}")
-                time.sleep(CLEANUP_INTERVAL)
+                time.sleep(AUDIO_CLEANUP_INTERVAL)
             except Exception as e:
                 print(f"[Audio Error] {e}")
                 time.sleep(60)

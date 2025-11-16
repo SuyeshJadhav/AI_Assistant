@@ -1,9 +1,12 @@
 def normalize_entity(entity: str) -> str:
     """
-    Normalizes an entity string by converting it to lower case 
-    and removing leading articles.
+    Normalizes an entity string by converting it to lower case,
+    removing leading articles, and collapsing multiple spaces.
     """
+    import re
     normalized_entity = entity.lower().strip()
+    # Collapse multiple spaces to single space
+    normalized_entity = re.sub(r'\s+', ' ', normalized_entity)
     articles = ['the ', 'a ', 'an ']
     for article in articles:
         if normalized_entity.startswith(article):

@@ -76,7 +76,21 @@ def initialize_memory():
             )
         ''')
         
-        # Table 6: User corrections (for learning)
+        # Table 6: Time-based reminders (for mobile notifications)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS time_reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                description TEXT,
+                remind_at TIMESTAMP NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                notification_sent INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                triggered_at TIMESTAMP
+            )
+        ''')
+        
+        # Table 7: User corrections (for learning)
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS corrections (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -87,7 +101,7 @@ def initialize_memory():
             )
         ''')
         
-        # Table 7: Notification history (to avoid duplicate notifications)
+        # Table 8: Notification history (to avoid duplicate notifications)
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS notification_history (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,6 +134,12 @@ def initialize_memory():
             ON location_reminders(status)
         ''')
         
+        # Index for faster time reminder queries
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_time_reminders_status_time 
+            ON time_reminders(status, remind_at)
+        ''')
+        
         # Index for faster conversation queries
         cursor.execute('''
             CREATE INDEX IF NOT EXISTS idx_conversations_session 
@@ -132,6 +152,7 @@ def initialize_memory():
     print("   - memory (facts)")
     print("   - todos")
     print("   - location_reminders")
+    print("   - time_reminders")
     print("   - user_profile")
     print("   - conversations")
     print("   - corrections")
