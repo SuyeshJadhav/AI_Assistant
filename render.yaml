@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: personal-assistant
+    runtime: python
+    region: oregon
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    envVars:
+      - key: SERVER_HOST
+        value: 0.0.0.0
+      - key: SERVER_PORT
+        value: 8000
+      - key: API_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: PYTHON_VERSION
+        value: "3.11"
+    disk:
+      name: assistant-data
+      mountPath: /opt/render/project/src
+      sizeGB: 1
