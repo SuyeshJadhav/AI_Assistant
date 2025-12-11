@@ -499,4 +499,6 @@ def get_performance_stats():
 # Run server
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host=config.SERVER_HOST, port=config.SERVER_PORT)
+    # Render uses PORT env var, fall back to SERVER_PORT or 8000
+    port = int(os.environ.get("PORT", config.SERVER_PORT))
+    uvicorn.run(app, host=config.SERVER_HOST, port=port)
