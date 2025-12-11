@@ -8,16 +8,15 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
-from faster_whisper import WhisperModel
 import datetime
 
 from datetime import datetime
 import config
 from config import (
-    WHISPER_MODEL_SIZE, WHISPER_DEVICE, WHISPER_COMPUTE_TYPE,
     TEMP_AUDIO_DIR, CORS_ORIGINS, DEFAULT_LOCATION_RADIUS,
-    API_KEY, PROTECTED_ENDPOINTS
+    API_KEY, PROTECTED_ENDPOINTS, TRANSCRIPTION_PROVIDER
 )
+from services.transcription_providers import get_transcription_provider, is_transcription_available
 from database.setup import initialize_memory
 from database.stats import get_database_stats
 from database.optimization import optimize_database
@@ -34,9 +33,12 @@ pathlib.Path(TEMP_AUDIO_DIR).mkdir(parents=True, exist_ok=True)
 pathlib.Path(".").mkdir(exist_ok=True)
 
 # --- STARTUP SERVICES ---
-logger.info(f"Loading Whisper model ({WHISPER_MODEL_SIZE})...")
-whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device=WHISPER_DEVICE, compute_type=WHISPER_COMPUTE_TYPE)
-logger.info("Whisper model loaded.")
+# Initialize transcription provider (may be disabled for cloud deployment)
+transcription_provider = get_transcription_provider()
+if transcription_provider.is_available:
+    logger.info("Transcription service ready")
+else:
+    logger.info(f"Transcription disabled (provider: {TRANSCRIPTION_PROVIDER})")
 
 # Initialize Database & Background Threads
 initialize_memory()
@@ -167,17 +169,24 @@ async def handle_voice_interaction(audio: UploadFile = File(...)):
     Complete voice interaction: audio in → transcription → agent processing → audio out.
     This is the main endpoint frontends use for voice interaction.
     """
+    # Check if transcription is available
+    if not transcription_provider.is_available:
+        return {
+            "error": "Voice transcription is not available in this deployment",
+            "transcription": "",
+            "response": "Voice features are disabled. Please use the /chat endpoint for text-based interaction."
+        }
+    
     try:
         # 1. Save uploaded audio
         temp_audio_path = f"{TEMP_AUDIO_DIR}/upload_{uuid.uuid4()}.wav"
         with open(temp_audio_path, "wb") as buffer:
             shutil.copyfileobj(audio.file, buffer)
         
-        # 2. Transcribe with Whisper
-        segments, _ = whisper_model.transcribe(temp_audio_path, language="en")
-        transcription = "".join(segment.text for segment in segments).strip()
+        # 2. Transcribe with provider
+        transcription = transcription_provider.transcribe(temp_audio_path)
         
-        if not transcription:
+        if not transcription or transcription.startswith("[ERROR]"):
             return {"error": "No speech detected", "transcription": ""}
         
         # 3. Process with agent
@@ -211,15 +220,21 @@ async def handle_voice_interaction(audio: UploadFile = File(...)):
 @app.post("/transcribe")
 async def handle_transcribe(audio_file: UploadFile = File(...)):
     """
-    Transcribes uploaded audio using Whisper (standalone transcription).
+    Transcribes uploaded audio using the configured transcription provider.
     """
+    # Check if transcription is available
+    if not transcription_provider.is_available:
+        return {
+            "error": "Transcription is not available in this deployment",
+            "transcription": ""
+        }
+    
     temp_audio_path = f"{TEMP_AUDIO_DIR}/temp_audio_file.wav"
     
     with open(temp_audio_path, "wb") as buffer:
         shutil.copyfileobj(audio_file.file, buffer)
     
-    segments, _ = whisper_model.transcribe(temp_audio_path, language="en")
-    full_text = "".join(segment.text for segment in segments).strip()
+    full_text = transcription_provider.transcribe(temp_audio_path)
     
     return {"transcription": full_text}
 

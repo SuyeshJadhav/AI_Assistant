@@ -4,13 +4,33 @@ All configuration constants and settings are defined here.
 """
 import os
 
+# --- Hardware Auto-Detection ---
+def detect_device():
+    """Detect GPU availability and return appropriate device."""
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return "cuda"
+    except ImportError:
+        pass
+    return "cpu"
+
 # Database Configuration
 DB_FILE = os.getenv('DB_FILE', 'assistant_memory.db')
 
+# --- Provider Configuration ---
+LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'ollama')  # ollama|groq|openai|mock
+TRANSCRIPTION_PROVIDER = os.getenv('TRANSCRIPTION_PROVIDER', 'local')  # local|openai|mock|disabled
+
+# API Keys for Cloud Providers
+GROQ_API_KEY = os.getenv('GROQ_API_KEY', None)
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', None)
+
 # Model Configuration
-WHISPER_MODEL_SIZE = "base"  # Options: tiny, base, small, medium, large-v3
-WHISPER_DEVICE = "cuda"  # Options: cpu, cuda
-WHISPER_COMPUTE_TYPE = "int8_float16"
+WHISPER_MODEL_SIZE = os.getenv('WHISPER_MODEL_SIZE', "base")  # Options: tiny, base, small, medium, large-v3
+WHISPER_DEVICE = os.getenv('WHISPER_DEVICE', detect_device())  # Auto-detect GPU/CPU
+WHISPER_COMPUTE_TYPE = os.getenv('WHISPER_COMPUTE_TYPE', "int8" if detect_device() == "cpu" else "int8_float16")
+
 
 # LLM Configuration
 DEFAULT_LLM_MODEL = "llama3.2"
