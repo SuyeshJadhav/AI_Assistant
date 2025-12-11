@@ -11,19 +11,17 @@ services:
         value: 10000
       - key: SERVER_HOST
         value: 0.0.0.0
+      - key: CLOUD_MODE
+        value: "true"
+      - key: LLM_PROVIDER
+        value: groq
+      - key: TRANSCRIPTION_PROVIDER
+        value: disabled
       - key: API_KEY
         generateValue: true
       - key: CORS_ORIGINS
         value: "*"
       - key: PYTHON_VERSION
         value: "3.11"
-      - key: LLM_PROVIDER
-        value: groq
-      - key: TRANSCRIPTION_PROVIDER
-        value: disabled
       - key: GROQ_API_KEY
         sync: false
-    disk:
-      name: assistant-data
-      mountPath: /opt/render/project/src
-      sizeGB: 1

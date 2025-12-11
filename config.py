@@ -72,7 +72,8 @@ API_KEY = os.getenv('API_KEY', None)  # Set to a secure key in production
 PROTECTED_ENDPOINTS = ["/tools"]  # Endpoints that require API key
 
 # Feature Flags
-ENABLE_VOICE = True
+CLOUD_MODE = os.getenv('CLOUD_MODE', 'false').lower() == 'true'  # Disable heavy services for Render
+ENABLE_VOICE = not CLOUD_MODE  # Disable voice in cloud mode
 ENABLE_PROACTIVE_REMINDERS = True
-ENABLE_CURIOSITY_ENGINE = True
-ENABLE_SEMANTIC_MEMORY = True
+ENABLE_CURIOSITY_ENGINE = not CLOUD_MODE  # Disable in cloud mode
+ENABLE_SEMANTIC_MEMORY = not CLOUD_MODE  # Disable chromadb/embeddings in cloud mode
