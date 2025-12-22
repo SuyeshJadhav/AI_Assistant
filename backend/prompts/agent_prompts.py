@@ -1,11 +1,12 @@
 import json
 
 
-def create_agent_prompt(messages, home_location: str | None = None, tools: list | None = None, intent_hint: str = None):
+def create_agent_prompt(messages, home_location: str | None = None, tools: list | None = None, intent_hint: str = None, recent_context: str = None):
     """
     Builds the system prompt with improved reasoning guidance.
     Tools are provided as a list of tool definitions from the registry.
     Intent hint can guide initial tool selection.
+    Recent context provides memory of past conversations.
     """
     tool_definitions = tools if tools else []
     
@@ -16,6 +17,14 @@ def create_agent_prompt(messages, home_location: str | None = None, tools: list 
     intent_context = ""
     if intent_hint:
         intent_context = f"\n**DETECTED INTENT:** {intent_hint} - Consider tools relevant to this intent first."
+    
+    memory_context = ""
+    if recent_context:
+        memory_context = f"""
+**MEMORY FROM PREVIOUS CONVERSATIONS:**
+(Use this to maintain continuity and avoid repeating questions)
+{recent_context}
+"""
 
     system_prompt = f"""You are an intelligent personal AI assistant with access to tools.
 
@@ -24,12 +33,14 @@ def create_agent_prompt(messages, home_location: str | None = None, tools: list 
 - Use tools efficiently and correctly
 - Provide natural, conversational responses
 - Learn from context and personalize interactions
+- Remember past conversations using the memory context below
 
 **AVAILABLE TOOLS:**
 {json.dumps(tool_definitions, indent=2)}
 
 {location_context}
 {intent_context}
+{memory_context}
 
 **REASONING PROCESS:**
 1. Understand what the user wants

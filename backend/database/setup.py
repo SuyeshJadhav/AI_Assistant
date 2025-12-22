@@ -120,6 +120,26 @@ def initialize_memory():
             )
         ''')
         
+        # Table 9: Saved places for location disambiguation
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS saved_places (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                display_name TEXT,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                usage_count INTEGER DEFAULT 1,
+                last_used_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        # Index for faster saved_places queries by name
+        cursor.execute('''
+            CREATE INDEX IF NOT EXISTS idx_saved_places_name 
+            ON saved_places(LOWER(name))
+        ''')
+        
         # --- CREATE INDEXES FOR BETTER PERFORMANCE ---
         
         # Index for faster todo queries
@@ -158,3 +178,4 @@ def initialize_memory():
     print("   - corrections")
     print("   - notification_history")
     print("   - user_settings")
+    print("   - saved_places")

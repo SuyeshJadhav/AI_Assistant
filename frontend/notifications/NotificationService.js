@@ -182,6 +182,9 @@ export class NotificationService {
 				console.log(`Synced ${data.reminders.length} time-based reminders`);
 				return data.reminders.length;
 			}
+
+			// No reminders found
+			return 0;
 		} catch (error) {
 			console.error('Error syncing time reminders:', error);
 			return 0;

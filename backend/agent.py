@@ -69,9 +69,16 @@ def _sanitize_parameters(tool_name: str, parameters: dict, tool_function, tool_m
 
 
 # --- MAIN AGENT LOOP ---
-def run_agent(user_input, history, home_location: str | None = None, session_id: str | None = None):
+def run_agent(user_input, history, home_location: str | None = None, session_id: str | None = None, current_lat: float | None = None, current_lon: float | None = None):
     messages = list(history)
     messages.append({'role': 'user', 'content': user_input})
+    
+    # Store GPS context for location-based tools
+    gps_context = {
+        'current_lat': current_lat,
+        'current_lon': current_lon,
+        'home_location': home_location
+    }
     
     # Learn from user's communication style
     comm_style = personality_engine.analyze_communication_style(user_input)
@@ -91,6 +98,24 @@ def run_agent(user_input, history, home_location: str | None = None, session_id:
     is_chat = False
     tool_used = None 
     last_observations = []  # Track recent observations to detect loops
+    
+    # Fetch recent conversation context from ChromaDB for persistent memory
+    recent_context = None
+    try:
+        from services.memory import memory_manager
+        # Search for recent conversations (semantic search works well here)
+        recent_memories = memory_manager.search_memories("recent conversation user assistant", n_results=25)
+        if recent_memories:
+            context_lines = []
+            for mem in recent_memories:
+                # Only include conversation-type memories
+                if mem.get('metadata', {}).get('type') in ['conversation', 'voice_conversation']:
+                    context_lines.append(mem['content'])
+            if context_lines:
+                recent_context = "\n---\n".join(context_lines[-25:])  # Last 25 conversations
+                logger.info(f"Loaded {len(context_lines)} past conversations into context")
+    except Exception as e:
+        logger.warning(f"Could not load recent context: {e}")
     
     for iteration in range(MAX_AGENT_ITERATIONS):
         logger.info(f"Iteration {iteration + 1}/{MAX_AGENT_ITERATIONS}")
@@ -113,7 +138,8 @@ def run_agent(user_input, history, home_location: str | None = None, session_id:
             messages, 
             home_location, 
             tools=tool_definitions,
-            intent_hint=intent if iteration == 0 else None  # Pass intent on first iteration
+            intent_hint=intent if iteration == 0 else None,  # Pass intent on first iteration
+            recent_context=recent_context if iteration == 0 else None  # Pass context only on first iteration
         )
         llm_response = ask_llm(prompt, model=AGENT_LLM_MODEL)
         logger.debug(f"LLM Response (iteration {iteration + 1}): {llm_response[:200]}...")
@@ -234,6 +260,13 @@ def run_agent(user_input, history, home_location: str | None = None, session_id:
                     tool_function,
                     tool_metadata
                 )
+
+                # 3. Inject GPS coordinates for lookup_coordinates (location disambiguation)
+                if tool_name == "lookup_coordinates":
+                    if gps_context.get('current_lat') is not None:
+                        clean_params['current_lat'] = gps_context['current_lat']
+                        clean_params['current_lon'] = gps_context['current_lon']
+                    logger.info(f"GPS context injected: lat={gps_context.get('current_lat')}, lon={gps_context.get('current_lon')}")
 
                 logger.info(f"Executing {tool_name} with params: {clean_params}")
                 tool_result = tool_function(**clean_params)

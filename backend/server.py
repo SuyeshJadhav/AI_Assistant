@@ -87,6 +87,8 @@ class ChatRequest(BaseModel):
     source: str = "voice"
     home_location: str | None = None
     session_id: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
 
 class ToDoRequest(BaseModel):
     task: str
@@ -122,12 +124,14 @@ def handle_chat(request: ChatRequest):
     user_input = request.message
     messages = request.history
     
-    # 1. Run the Agent (with session_id for learning)
+    # 1. Run the Agent (with session_id for learning and GPS for location disambiguation)
     response_text, is_chat = run_agent(
         user_input, 
         messages, 
         request.home_location,
-        session_id=request.session_id
+        session_id=request.session_id,
+        current_lat=request.latitude,
+        current_lon=request.longitude
     )
     
     # 2. Update local history
