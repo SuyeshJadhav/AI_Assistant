@@ -22,7 +22,8 @@
       },
       "edgeToEdgeEnabled": true,
       "softwareKeyboardLayoutMode": "pan",
-      "package": "com.suyesjadhav.personalassistant"
+      "package": "com.suyesjadhav.personalassistant",
+      "usesCleartextTraffic": true
     },
     "web": {
       "favicon": "./assets/favicon.png"

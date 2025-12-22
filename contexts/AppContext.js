@@ -26,7 +26,7 @@ export const AppProvider = ({ children }) => {
 		}
 		setServerStatus('checking');
 		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), 3000);
+		const timeoutId = setTimeout(() => controller.abort(), 10000);
 		try {
 			const response = await fetch(`http://${ip}:8000/ping`, {
 				method: 'GET',

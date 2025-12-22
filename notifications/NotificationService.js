@@ -138,14 +138,68 @@ export class NotificationService {
 
 	// Schedule a notification for a specific time
 	async scheduleNotification(title, body, triggerDate, data = {}) {
-		await Notifications.scheduleNotificationAsync({
+		const identifier = await Notifications.scheduleNotificationAsync({
 			content: {
 				title,
 				body,
 				data,
 			},
-			trigger: triggerDate,
+			trigger: { date: triggerDate, type: 'date' },
 		});
+		return identifier;
+	}
+
+	// Fetch and schedule all time-based reminders
+	async syncTimeReminders() {
+		try {
+			const response = await fetch(`http://${this.serverIP}:8000/reminders`);
+			const data = await response.json();
+
+			if (data.reminders && data.reminders.length > 0) {
+				// Cancel all existing scheduled notifications
+				await Notifications.cancelAllScheduledNotificationsAsync();
+
+				// Schedule new notifications for each reminder
+				for (const reminder of data.reminders) {
+					const triggerDate = new Date(reminder.remind_at);
+
+					// Only schedule if the reminder is in the future
+					if (triggerDate > new Date()) {
+						await this.scheduleNotification(
+							'⏰ Reminder',
+							reminder.title,
+							triggerDate,
+							{
+								type: 'time_reminder',
+								reminderId: reminder.id,
+								title: reminder.title
+							}
+						);
+						console.log(`Scheduled reminder: ${reminder.title} at ${triggerDate}`);
+					}
+				}
+
+				console.log(`Synced ${data.reminders.length} time-based reminders`);
+				return data.reminders.length;
+			}
+		} catch (error) {
+			console.error('Error syncing time reminders:', error);
+			return 0;
+		}
+	}
+
+	// Mark reminder as completed on the server
+	async markReminderComplete(reminderId) {
+		try {
+			const response = await fetch(
+				`http://${this.serverIP}:8000/reminders/${reminderId}/complete`,
+				{ method: 'PATCH' }
+			);
+			const data = await response.json();
+			console.log('Reminder marked as complete:', data.message);
+		} catch (error) {
+			console.error('Error marking reminder complete:', error);
+		}
 	}
 
 	// Check for overdue todos and notify
@@ -186,10 +240,18 @@ export class NotificationService {
 }
 
 // Setup notification listeners
-export function setupNotificationListeners(navigation) {
+export function setupNotificationListeners(navigation, serverIP) {
+	const notificationService = new NotificationService(serverIP);
+
 	// Handle notification tapped when app is in foreground
 	const foregroundSubscription = Notifications.addNotificationReceivedListener(notification => {
 		console.log('Notification received in foreground:', notification);
+
+		// Mark time reminder as complete when notification is shown
+		const data = notification.request.content.data;
+		if (data.type === 'time_reminder' && data.reminderId) {
+			notificationService.markReminderComplete(data.reminderId);
+		}
 	});
 
 	// Handle notification tapped when app is in background
@@ -199,6 +261,13 @@ export function setupNotificationListeners(navigation) {
 		// Navigate based on notification type
 		if (data.type === 'overdue_todos' || data.type === 'location_reminder') {
 			navigation.navigate('To-Dos');
+		} else if (data.type === 'time_reminder') {
+			navigation.navigate('Reminders');
+
+			// Mark as complete
+			if (data.reminderId) {
+				notificationService.markReminderComplete(data.reminderId);
+			}
 		}
 	});
 
