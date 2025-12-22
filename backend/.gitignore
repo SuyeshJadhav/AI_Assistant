@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+
+# Logs
+logs/
+*.log
+
+# Database (local only, not for production)
+assistant_memory.db
+assistant_memory.db-shm
+assistant_memory.db-wal
+
+# Temporary files
+temp_audio/
+temp_audio_file.wav
+*.wav
+*.mp3
+
+# ChromaDB (local only)
+chroma_db/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Debug files
+debug_listen.py
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Render specific
+.render/
+
+# Backup files
+*.db.backup
+backup_*.tar.gz
