@@ -1,0 +1,20 @@
+# Temp folders
+backend_old/
+frontend_old/
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.venv
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
