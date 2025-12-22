@@ -161,11 +161,22 @@ GET /proactive-suggestions # Context-aware recommendations
 
 ## 🗺️ Roadmap
 
-- [ ] Multi-user support
-- [ ] Calendar integration
-- [ ] Smart home device control
-- [ ] Plugin system for custom tools
-- [ ] Web interface
+### 🔴 High Priority (Next)
+- [ ] **Development Build** — Full push notification support (replace Expo Go)
+- [ ] **Calendar Integration** — Google Calendar / Outlook for meeting prep reminders
+- [ ] **Test Coverage** — Unit tests for core tools and agent logic
+
+### 🟡 Medium Priority 
+- [ ] **Web Interface** — Browser-based chat UI
+- [ ] **Habit Formation** — Detect recurring patterns, suggest routines
+- [ ] **Conversation Summarization** — Compress old memories for efficient context
+- [ ] **Proactive Question Tracking** — Avoid asking the same verification questions
+
+### 🟢 Future
+- [ ] **Multi-user Support** — Authentication and separate user profiles
+- [ ] **Smart Home Control** — Home Assistant / Matter device integration
+- [ ] **Plugin System** — Community-extensible tool registry
+- [ ] **Focus Mode** — Context-triggered "do not disturb"
 
 ---
 
