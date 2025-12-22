@@ -282,8 +282,18 @@ export default function ChatScreen() {
 
 			if (audioUrl) {
 				const fullAudioUrl = `http://${serverIP}:8000${audioUrl}`;
-				const { sound } = await Audio.Sound.createAsync({ uri: fullAudioUrl });
-				await sound.playAsync();
+				try {
+					await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true });
+					const { sound } = await Audio.Sound.createAsync({ uri: fullAudioUrl }, { shouldPlay: true });
+
+					sound.setOnPlaybackStatusUpdate((status) => {
+						if (status.didJustFinish) {
+							sound.unloadAsync();
+						}
+					});
+				} catch (e) {
+					console.error("Error playing audio response:", e);
+				}
 			}
 
 			setStatusMessage('Ready');
@@ -343,8 +353,18 @@ export default function ChatScreen() {
 			// Handle Audio if text response also generates speech
 			if (chatData.audio_url) {
 				const fullAudioUrl = `http://${serverIP}:8000${chatData.audio_url}`;
-				const { sound } = await Audio.Sound.createAsync({ uri: fullAudioUrl });
-				await sound.playAsync();
+				try {
+					await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true });
+					const { sound } = await Audio.Sound.createAsync({ uri: fullAudioUrl }, { shouldPlay: true });
+
+					sound.setOnPlaybackStatusUpdate((status) => {
+						if (status.didJustFinish) {
+							sound.unloadAsync();
+						}
+					});
+				} catch (e) {
+					console.error("Error playing audio response:", e);
+				}
 			}
 
 		} catch (error) {

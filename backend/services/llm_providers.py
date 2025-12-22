@@ -7,30 +7,43 @@ import config
 from utils.logger import server_logger as logger
 
 
-class GroqProvider:
-    """Groq cloud provider - fast inference, free tier available."""
+class OllamaProvider:
+    """Ollama local provider - free, private, offline."""
     
-    def __init__(self):
-        if not config.GROQ_API_KEY:
-            raise ValueError("GROQ_API_KEY environment variable is required")
-        from groq import Groq
-        self.client = Groq(api_key=config.GROQ_API_KEY)
-        logger.info("[Groq] Provider initialized")
-    
+    def __init__(self, base_url: str = "http://localhost:11434"):
+        self.base_url = base_url
+        import requests
+        try:
+            # Simple ping to check if Ollama is running
+            requests.get(f"{self.base_url}/api/tags")
+            logger.info(f"[Ollama] Connected to {self.base_url}")
+        except Exception as e:
+            logger.warning(f"[Ollama] Could not connect to {self.base_url}. Is Ollama running? Error: {e}")
+
     def chat(self, messages: List[Dict], model: Optional[str] = None) -> str:
-        # Map local model names to Groq equivalents
-        model_mapping = {
-            "llama3.2": "llama-3.3-70b-versatile",
-            "phi3:mini": "llama-3.1-8b-instant",
-        }
-        model = model_mapping.get(model, model) or "llama-3.3-70b-versatile"
+        if not model:
+            model = config.DEFAULT_LLM_MODEL
+            
+        logger.debug(f"[Ollama] Calling model: {model}")
         
-        logger.debug(f"[Groq] Calling model: {model}")
-        response = self.client.chat.completions.create(
-            model=model,
-            messages=messages
-        )
-        return response.choices[0].message.content
+        # Ollama API expects 'model' and 'messages'
+        payload = {
+            "model": model,
+            "messages": messages,
+            "stream": False
+        }
+        
+        try:
+            import requests
+            response = requests.post(f"{self.base_url}/api/chat", json=payload)
+            response.raise_for_status()
+            
+            result = response.json()
+            return result.get("message", {}).get("content", "")
+            
+        except Exception as e:
+            logger.error(f"[Ollama] Error calling API: {e}")
+            return f"Error: {str(e)}"
 
 
 class MockProvider:
@@ -59,8 +72,9 @@ def get_llm_provider():
         logger.info("[LLM] Using mock provider")
         _provider_instance = MockProvider()
     else:
-        logger.info("[LLM] Using Groq provider")
-        _provider_instance = GroqProvider()
+        # Default to Ollama for local setups
+        logger.info("[LLM] Using Ollama provider")
+        _provider_instance = OllamaProvider()
     
     return _provider_instance
 

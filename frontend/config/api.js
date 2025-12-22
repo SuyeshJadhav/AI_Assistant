@@ -22,11 +22,13 @@ const PRODUCTION_API_URL = 'https://personal-assistant-6p4h.onrender.com';
 export const SERVER_IP = process.env.EXPO_PUBLIC_SERVER_IP || '192.168.1.136';
 
 // Get base URL from environment variables
-// In development (__DEV__ = true), use local server IP for testing
-// In production (__DEV__ = false), use env variable or deployed Render URL
-export const API_BASE_URL = __DEV__
+// Priority:
+// 1. EXPO_PUBLIC_API_BASE_URL (if set, overrides everything)
+// 2. Local IP (in development)
+// 3. PRODUCTION_API_URL (fallback in production)
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || (__DEV__
 	? `http://${SERVER_IP}:8000`
-	: process.env.EXPO_PUBLIC_API_BASE_URL || PRODUCTION_API_URL;
+	: PRODUCTION_API_URL);
 
 
 

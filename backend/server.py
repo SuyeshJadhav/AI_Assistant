@@ -152,7 +152,7 @@ def handle_chat(request: ChatRequest):
     # 4. Generate Audio (TTS) if source is voice
     audio_url = None
     if request.source == "voice":
-        audio_filename = f"{uuid.uuid4()}.wav"
+        audio_filename = f"{uuid.uuid4()}.mp3"
         audio_path = f"{TEMP_AUDIO_DIR}/{audio_filename}"
         tts_engine.save_to_file(response_text, audio_path)
         audio_url = f"/audio/{audio_filename}"
@@ -193,7 +193,7 @@ async def handle_voice_interaction(audio: UploadFile = File(...)):
         response_text, is_chat = run_agent(transcription, [], None, session_id=str(uuid.uuid4()))
         
         # 4. Generate TTS response
-        audio_filename = f"{uuid.uuid4()}.wav"
+        audio_filename = f"{uuid.uuid4()}.mp3"
         audio_path = f"{TEMP_AUDIO_DIR}/{audio_filename}"
         tts_engine.save_to_file(response_text, audio_path)
         
@@ -240,7 +240,8 @@ async def handle_transcribe(audio_file: UploadFile = File(...)):
 
 @app.get("/audio/{filename}")
 async def get_audio_file(filename: str):
-    return FileResponse(f"{TEMP_AUDIO_DIR}/{filename}", media_type="audio/wav")
+    media_type = "audio/mpeg" if filename.endswith(".mp3") else "audio/wav"
+    return FileResponse(f"{TEMP_AUDIO_DIR}/{filename}", media_type=media_type)
 
 # --- TODO ENDPOINTS ---
 
@@ -467,6 +468,15 @@ def get_proactive_suggestions():
         "time_of_day": time_of_day,
         "timestamp": datetime.now().isoformat()
     }
+
+@app.get("/check-overdue-todos")
+def check_overdue_todos():
+    """
+    Checks for todos pending for > 7 days.
+    """
+    assistant = ProactiveAssistant()
+    overdue_items = assistant.check_overdue_todos()
+    return {"overdue_todos": overdue_items, "count": len(overdue_items)}
 
 @app.get("/performance/stats")
 def get_performance_stats():
