@@ -33,10 +33,10 @@ WHISPER_COMPUTE_TYPE = os.getenv('WHISPER_COMPUTE_TYPE', "int8" if detect_device
 
 
 # LLM Configuration
-DEFAULT_LLM_MODEL = "gemma3:4b"
-AGENT_LLM_MODEL = "gemma3:4b"
-CHAT_LLM_MODEL = "gemma3:4b"
-SMALL_LLM_MODEL = "gemma3:4b"  # Gemma3:4b is efficient enough for small tasks too
+DEFAULT_LLM_MODEL = "llama3.2:1b"
+AGENT_LLM_MODEL = "llama3.2:1b"
+CHAT_LLM_MODEL = "llama3.2:1b"
+SMALL_LLM_MODEL = "llama3.2:1b"  # Llama 3.2:1b is significantly faster (~3x)
 
 # Embedding Configuration
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"

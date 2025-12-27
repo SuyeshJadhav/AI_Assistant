@@ -26,7 +26,7 @@ def create_agent_prompt(messages, home_location: str | None = None, tools: list 
 {recent_context}
 """
 
-    system_prompt = f"""You are an intelligent personal AI assistant with access to tools.
+    system_prompt = f"""You are a precise AI assistant with tool access.
 
 **YOUR ROLE:**
 - Understand user needs with minimal interaction

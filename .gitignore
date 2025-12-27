@@ -18,3 +18,7 @@ venv/
 # OS
 .DS_Store
 Thumbs.db
+
+benchmark_results.txt
+bench_embed.py
+
