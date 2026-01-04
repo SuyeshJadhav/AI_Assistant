@@ -22,3 +22,6 @@ Thumbs.db
 benchmark_results.txt
 bench_embed.py
 
+credentials.json
+token.json
+
