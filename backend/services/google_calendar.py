@@ -3,7 +3,7 @@ Google Calendar Service Module.
 Handles OAuth2 authentication and provides the Calendar API client.
 """
 
-import os
+from functools import lru_cache
 from pathlib import Path
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -11,6 +11,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
+from config import GOOGLE_CREDENTIALS_FILE, GOOGLE_TOKEN_FILE
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -20,11 +21,11 @@ BACKEND_DIR = Path(__file__).parent.parent
 
 # Configuration
 SCOPES = ['https://www.googleapis.com/auth/calendar']
-CREDENTIALS_FILE = BACKEND_DIR / 'credentials.json'
-TOKEN_FILE = BACKEND_DIR / 'token.json'
+CREDENTIALS_FILE = BACKEND_DIR / GOOGLE_CREDENTIALS_FILE
+TOKEN_FILE = BACKEND_DIR / GOOGLE_TOKEN_FILE
 
 
-def get_calendar_service():
+def _create_calendar_service():
     """
     Authenticate and return a Google Calendar API service instance.
     
@@ -45,7 +46,7 @@ def get_calendar_service():
         try:
             creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
             logger.info("Loaded existing credentials from token.json")
-        except Exception as e:
+        except (ValueError, KeyError) as e:
             logger.warning(f"Could not load token.json: {e}")
             creds = None
     
@@ -88,23 +89,24 @@ def get_calendar_service():
         raise
 
 
-# Cached service instance
-_calendar_service = None
-
-
-def get_cached_calendar_service():
+@lru_cache(maxsize=1)
+def get_calendar_service():
     """
-    Get a cached Calendar service instance.
+    Get a cached Calendar service instance (thread-safe via lru_cache).
     Creates a new one if none exists or if auth is needed.
     """
-    global _calendar_service
-    
-    if _calendar_service is None:
-        _calendar_service = get_calendar_service()
-    
-    return _calendar_service
+    return _create_calendar_service()
+
+
+def clear_calendar_cache():
+    """Clear the cached calendar service (useful for re-authentication)."""
+    get_calendar_service.cache_clear()
 
 
 def is_calendar_configured() -> bool:
     """Check if Google Calendar credentials are configured."""
     return CREDENTIALS_FILE.exists()
+
+
+# Backwards compatibility alias
+get_cached_calendar_service = get_calendar_service

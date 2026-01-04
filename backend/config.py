@@ -77,3 +77,9 @@ ENABLE_VOICE = not CLOUD_MODE  # Disable voice in cloud mode
 ENABLE_PROACTIVE_REMINDERS = True
 ENABLE_CURIOSITY_ENGINE = not CLOUD_MODE  # Disable in cloud mode
 ENABLE_SEMANTIC_MEMORY = not CLOUD_MODE  # Disable chromadb/embeddings in cloud mode
+
+# --- Google Calendar Configuration ---
+USER_TIMEZONE = os.getenv('USER_TIMEZONE', 'America/New_York')
+GOOGLE_CREDENTIALS_FILE = os.getenv('GOOGLE_CREDENTIALS_FILE', 'credentials.json')
+GOOGLE_TOKEN_FILE = os.getenv('GOOGLE_TOKEN_FILE', 'token.json')
+
