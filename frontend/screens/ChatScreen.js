@@ -3,10 +3,12 @@ import { useEffect, useState, useRef, useContext } from "react";
 import {
 	StatusBar, StyleSheet, Text, TouchableOpacity, View,
 	ScrollView, ActivityIndicator, KeyboardAvoidingView,
-	Platform, TextInput, Animated, Keyboard
+	Platform, TextInput, Animated, Keyboard, Easing
 } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialSymbols } from "@expo/vector-icons";
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 import { AppContext } from "../contexts/AppContext";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import * as Notifications from 'expo-notifications';
@@ -15,8 +17,9 @@ import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 import * as Location from 'expo-location';
 import { NotificationService } from '../notifications/NotificationService';
+import MorningBriefing from './MorningBriefing';
 
-export default function ChatScreen() {
+export default function ChatScreen({ navigation }) {
 	const { serverIP, homeLocation } = useContext(AppContext);
 	const [recording, setRecording] = useState(null);
 	const [permissionResponse, requestPermission] = Audio.usePermissions();
@@ -35,9 +38,12 @@ export default function ChatScreen() {
 	// <--- MERGED: State for Session & Location ---
 	const [sessionId, setSessionId] = useState(null);
 	const [currentLocation, setCurrentLocation] = useState(null);
+	const [proactiveInsight, setProactiveInsight] = useState(null);
+	const [showMorningBriefing, setShowMorningBriefing] = useState(false);
 
 	const scrollViewRef = useRef();
-	const typingDots = useRef(new Animated.Value(0)).current;
+	const pulseAnim = useRef(new Animated.Value(1)).current;
+	const glowAnim = useRef(new Animated.Value(0.4)).current;
 
 	const TRANSCRIBE_URL = `http://${serverIP}:8000/transcribe`;
 	const CHAT_URL = `http://${serverIP}:8000/chat`;
@@ -82,6 +88,11 @@ export default function ChatScreen() {
 		if (serverIP) {
 			checkForProactiveQuestion();
 			syncReminders();
+
+			// Show morning briefing on app start (mock condition)
+			setTimeout(() => {
+				setShowMorningBriefing(true);
+			}, 1000);
 		}
 	}, [serverIP]);
 
@@ -102,19 +113,26 @@ export default function ChatScreen() {
 		}
 	}, [chatMessages, typingIndicator]);
 
-	// Animated typing indicator
+	// Animated typing indicator and pulse
 	useEffect(() => {
-		if (typingIndicator) {
+		if (typingIndicator || recording) {
 			Animated.loop(
-				Animated.sequence([
-					Animated.timing(typingDots, { toValue: 1, duration: 500, useNativeDriver: true }),
-					Animated.timing(typingDots, { toValue: 0, duration: 500, useNativeDriver: true }),
+				Animated.parallel([
+					Animated.sequence([
+						Animated.timing(pulseAnim, { toValue: 1.5, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+						Animated.timing(pulseAnim, { toValue: 1, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+					]),
+					Animated.sequence([
+						Animated.timing(glowAnim, { toValue: 1, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+						Animated.timing(glowAnim, { toValue: 0.4, duration: 1000, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+					])
 				])
 			).start();
 		} else {
-			typingDots.setValue(0);
+			Animated.timing(pulseAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
+			Animated.timing(glowAnim, { toValue: 0.4, duration: 500, useNativeDriver: true }).start();
 		}
-	}, [typingIndicator]);
+	}, [typingIndicator, recording]);
 
 	useEffect(() => {
 		const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true));
@@ -151,8 +169,9 @@ export default function ChatScreen() {
 
 			if (data.has_question && data.question) {
 				console.log("Proactive question received:", data.question);
-				// Replace the default greeting with proactive question
-				setChatMessages([{ role: 'assistant', content: data.question }]);
+				// Set Proactive Insight
+				setProactiveInsight(data.question);
+				setSuggestions(["Remind Me", "Dismiss"]);
 			}
 		} catch (error) {
 			if (error.name === 'AbortError') {
@@ -163,10 +182,10 @@ export default function ChatScreen() {
 		}
 	}
 
-	const addChatMessage = (role, content, suggestions = []) => {
+	const addChatMessage = (role, content, newSuggestions = []) => {
 		setChatMessages(prevMessages => [...prevMessages, { role, content }]);
-		if (suggestions && suggestions.length > 0) {
-			setSuggestions(suggestions);
+		if (newSuggestions && newSuggestions.length > 0) {
+			setSuggestions(newSuggestions);
 		} else {
 			setSuggestions([]);
 		}
@@ -400,37 +419,104 @@ export default function ChatScreen() {
 
 	return (
 		<SafeAreaView style={ styles.container } edges={ ['top', 'left', 'right'] }>
-			<KeyboardAvoidingView
-				style={ { flex: 1 } }
-				behavior={ Platform.OS === "ios" ? "padding" : undefined }
-				keyboardVerticalOffset={ Platform.OS === "ios" ? tabBarHeight : 0 }
-			>
+			<MorningBriefing
+				visible={showMorningBriefing}
+				onClose={() => setShowMorningBriefing(false)}
+			/>
+			<View style={ styles.header }>
+				<TouchableOpacity style={ styles.headerButton }>
+					<Ionicons name="menu" size={ 24 } color="#475569" />
+				</TouchableOpacity>
+				<Text style={ styles.headerTitle }>Aura</Text>
+				<TouchableOpacity style={ styles.headerButton } onPress={() => navigation.navigate('Settings')}>
+					<Ionicons name="settings" size={ 24 } color="#475569" />
+				</TouchableOpacity>
+			</View>
+
+			<View style={ styles.mainContent }>
+				{ proactiveInsight && (
+					<BlurView intensity={ 60 } tint="light" style={ styles.insightCard }>
+						<View style={ styles.insightHeader }>
+							<Ionicons name="sparkles" size={ 16 } color="#7C3AED" />
+							<Text style={ styles.insightSubtitle }>PROACTIVE INSIGHT</Text>
+							<TouchableOpacity onPress={ () => setProactiveInsight(null) }>
+								<Ionicons name="close" size={ 20 } color="#475569" />
+							</TouchableOpacity>
+						</View>
+						<Text style={ styles.insightText }>{ proactiveInsight }</Text>
+						<View style={ styles.insightActions }>
+							<TouchableOpacity style={ styles.insightBtnPrimary }>
+								<Ionicons name="notifications" size={ 16 } color="#fff" />
+								<Text style={ styles.insightBtnPrimaryText }>Remind Me</Text>
+							</TouchableOpacity>
+							<TouchableOpacity style={ styles.insightBtnSecondary } onPress={ () => setProactiveInsight(null) }>
+								<Text style={ styles.insightBtnSecondaryText }>Dismiss</Text>
+							</TouchableOpacity>
+						</View>
+					</BlurView>
+				) }
+
+				<View style={ styles.pulseContainer }>
+					<Animated.View style={[styles.pulseCircle, { transform: [{ scale: pulseAnim }], opacity: glowAnim }]} />
+					<Animated.View style={[styles.pulseCircleInner, { transform: [{ scale: Animated.multiply(pulseAnim, 0.8) }] }]} />
+					<LinearGradient
+						colors={['#2563EB', '#7C3AED']}
+						style={styles.centerMic}
+					>
+						<Ionicons name={ recording ? "mic" : "mic-outline" } size={ 40 } color="#fff" />
+					</LinearGradient>
+				</View>
+
+				<View style={ styles.statusContainer }>
+					<Text style={ styles.statusLabel }>{ recording ? 'LISTENING' : (isProcessing ? 'THINKING' : 'READY') }</Text>
+					<Text style={ styles.statusText }>
+						{ chatMessages[chatMessages.length - 1]?.content || '"Hey Aura, what\'s my..."' }
+					</Text>
+				</View>
+			</View>
+
+			{/* Recent Flow (Chat History) */}
+			<View style={ styles.historyContainer }>
+				<Text style={ styles.historyTitle }>Recent Flow</Text>
 				<ScrollView
+					style={ styles.historyScroll }
+					contentContainerStyle={ styles.historyContent }
 					ref={ scrollViewRef }
-					style={ styles.chatContainer }
-					contentContainerStyle={ styles.chatContentContainer }
-					keyboardShouldPersistTaps="handled"
+					showsVerticalScrollIndicator={ false }
 				>
-					{ chatMessages.map((msg, index) => (
+					{ chatMessages.slice(0, -1).map((msg, index) => (
 						<View key={ index } style={ [
-							styles.messageBubble,
-							msg.role === 'user' ? styles.userBubble : styles.assistantBubble
+							styles.historyItem,
+							msg.role === 'user' ? styles.historyItemUser : styles.historyItemAssistant
 						] }>
-							<Text style={
-								msg.role === 'user' ? styles.userMessageText : styles.assistantMessageText
-							}>{ msg.content }</Text>
+							<View style={ [styles.historyIcon, msg.role === 'user' ? styles.historyIconUser : styles.historyIconAssistant] }>
+								<Ionicons name={msg.role === 'user' ? 'person' : 'sparkles'} size={16} color={msg.role === 'user' ? '#475569' : '#2563EB'} />
+							</View>
+							<View style={ styles.historyTextContainer }>
+								<Text style={ styles.historyRole }>{msg.role === 'user' ? 'You' : 'Aura'}</Text>
+								<Text style={ styles.historyMessage }>{ msg.content }</Text>
+							</View>
 						</View>
 					)) }
-
-					{ typingIndicator && (
-						<View style={ [styles.messageBubble, styles.assistantBubble, styles.typingBubble] }>
-							<Animated.View style={ [styles.typingDot, { opacity: typingDots }] } />
-							<Animated.View style={ [styles.typingDot, { opacity: typingDots }] } />
-							<Animated.View style={ [styles.typingDot, { opacity: typingDots }] } />
+					{typingIndicator && (
+						<View style={ [styles.historyItem, styles.historyItemAssistant] }>
+							<View style={ [styles.historyIcon, styles.historyIconAssistant] }>
+								<Ionicons name='sparkles' size={16} color='#2563EB' />
+							</View>
+							<View style={ styles.historyTextContainer }>
+								<Text style={ styles.historyRole }>Aura</Text>
+								<Text style={ styles.historyMessage }>Thinking...</Text>
+							</View>
 						</View>
-					) }
+					)}
 				</ScrollView>
+			</View>
 
+			<KeyboardAvoidingView
+				behavior={ Platform.OS === "ios" ? "padding" : undefined }
+				keyboardVerticalOffset={ Platform.OS === "ios" ? tabBarHeight : 0 }
+				style={ styles.bottomContainer }
+			>
 				{/* Smart Suggestions */ }
 				{ suggestions.length > 0 && (
 					<ScrollView
@@ -450,26 +536,6 @@ export default function ChatScreen() {
 					</ScrollView>
 				) }
 
-				{/* Quick Actions */ }
-				{ !isKeyboardVisible && (
-					<ScrollView
-						horizontal
-						style={ styles.quickActionsContainer }
-						showsHorizontalScrollIndicator={ false }
-					>
-						{ getQuickActions().map((action, index) => (
-							<TouchableOpacity
-								key={ index }
-								style={ styles.quickActionButton }
-								onPress={ () => handleQuickAction(action.action) }
-							>
-								<Ionicons name={ action.icon } size={ 16 } color="#007AFF" />
-								<Text style={ styles.quickActionText }>{ action.text }</Text>
-							</TouchableOpacity>
-						)) }
-					</ScrollView>
-				) }
-
 				<View style={ styles.inputContainer }>
 					<TextInput
 						multiline
@@ -477,12 +543,12 @@ export default function ChatScreen() {
 						value={ textInput }
 						onChangeText={ setTextInput }
 						placeholder={ recording ? "Recording..." : "Type or hold mic..." }
-						placeholderTextColor="#999"
+						placeholderTextColor="#94A3B8"
 						editable={ !isProcessing && !recording }
 					/>
 					<View style={ styles.actionButtonContainer }>
 						{ isProcessing ? (
-							<ActivityIndicator size="small" color="#007AFF" />
+							<ActivityIndicator size="small" color="#2563EB" />
 						) : (
 							<TouchableOpacity
 								style={ [
@@ -504,7 +570,7 @@ export default function ChatScreen() {
 					</View>
 				</View>
 			</KeyboardAvoidingView>
-			<StatusBar style="auto" />
+			<StatusBar barStyle="dark-content" backgroundColor="#F8F9FA" />
 		</SafeAreaView>
 	);
 }
@@ -512,7 +578,214 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
 	container: {
 		flex: 1,
-		backgroundColor: '#f0f2f5'
+		backgroundColor: '#F8F9FA'
+	},
+	header: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'space-between',
+		paddingHorizontal: 16,
+		paddingVertical: 12,
+		borderBottomWidth: 1,
+		borderBottomColor: 'rgba(255,255,255,0.8)',
+		backgroundColor: 'rgba(255,255,255,0.6)',
+	},
+	headerButton: {
+		width: 40,
+		height: 40,
+		borderRadius: 20,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	headerTitle: {
+		fontFamily: 'Outfit_700Bold',
+		fontSize: 20,
+		color: '#2563EB',
+		textShadowColor: 'rgba(37,99,235,0.2)',
+		textShadowOffset: { width: 0, height: 0 },
+		textShadowRadius: 10,
+	},
+	mainContent: {
+		flex: 1,
+		paddingHorizontal: 16,
+		paddingTop: 24,
+	},
+	insightCard: {
+		borderRadius: 16,
+		padding: 20,
+		borderWidth: 1,
+		borderColor: 'rgba(255,255,255,0.8)',
+		overflow: 'hidden',
+		backgroundColor: 'rgba(255,255,255,0.6)',
+		marginBottom: 32,
+	},
+	insightHeader: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		marginBottom: 8,
+	},
+	insightSubtitle: {
+		fontFamily: 'Outfit_600SemiBold',
+		fontSize: 12,
+		color: '#7C3AED',
+		marginLeft: 8,
+		flex: 1,
+	},
+	insightText: {
+		fontFamily: 'Outfit_300Light',
+		fontSize: 18,
+		color: '#0F172A',
+		lineHeight: 24,
+		marginBottom: 16,
+	},
+	insightActions: {
+		flexDirection: 'row',
+		gap: 12,
+	},
+	insightBtnPrimary: {
+		flex: 1,
+		flexDirection: 'row',
+		alignItems: 'center',
+		justifyContent: 'center',
+		backgroundColor: '#2563EB',
+		paddingVertical: 10,
+		borderRadius: 8,
+		gap: 8,
+	},
+	insightBtnPrimaryText: {
+		fontFamily: 'Inter_500Medium',
+		color: '#fff',
+		fontSize: 14,
+	},
+	insightBtnSecondary: {
+		flex: 1,
+		alignItems: 'center',
+		justifyContent: 'center',
+		backgroundColor: '#fff',
+		borderWidth: 1,
+		borderColor: '#E2E8F0',
+		paddingVertical: 10,
+		borderRadius: 8,
+	},
+	insightBtnSecondaryText: {
+		fontFamily: 'Inter_500Medium',
+		color: '#475569',
+		fontSize: 14,
+	},
+	pulseContainer: {
+		flex: 1,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	pulseCircle: {
+		position: 'absolute',
+		width: 200,
+		height: 200,
+		borderRadius: 100,
+		backgroundColor: 'rgba(37,99,235,0.1)',
+	},
+	pulseCircleInner: {
+		position: 'absolute',
+		width: 140,
+		height: 140,
+		borderRadius: 70,
+		backgroundColor: 'rgba(124,58,237,0.1)',
+	},
+	centerMic: {
+		width: 80,
+		height: 80,
+		borderRadius: 40,
+		alignItems: 'center',
+		justifyContent: 'center',
+		shadowColor: '#2563EB',
+		shadowOffset: { width: 0, height: 0 },
+		shadowOpacity: 0.4,
+		shadowRadius: 20,
+		elevation: 10,
+	},
+	statusContainer: {
+		alignItems: 'center',
+		paddingBottom: 40,
+	},
+	statusLabel: {
+		fontFamily: 'Inter_500Medium',
+		fontSize: 12,
+		color: '#94A3B8',
+		letterSpacing: 1,
+		marginBottom: 8,
+	},
+	statusText: {
+		fontFamily: 'Outfit_300Light',
+		fontSize: 24,
+		color: '#0F172A',
+		textAlign: 'center',
+	},
+	historyContainer: {
+		flex: 1,
+		paddingHorizontal: 16,
+		paddingBottom: 16,
+	},
+	historyTitle: {
+		fontFamily: 'Inter_600SemiBold',
+		fontSize: 12,
+		color: '#94A3B8',
+		textTransform: 'uppercase',
+		letterSpacing: 1,
+		marginBottom: 12,
+	},
+	historyScroll: {
+		flex: 1,
+	},
+	historyContent: {
+		gap: 12,
+	},
+	historyItem: {
+		flexDirection: 'row',
+		backgroundColor: 'rgba(255,255,255,0.8)',
+		padding: 12,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: '#E2E8F0',
+		alignItems: 'center',
+		gap: 12,
+	},
+	historyItemUser: {
+		borderLeftWidth: 3,
+		borderLeftColor: '#E2E8F0',
+	},
+	historyItemAssistant: {
+		borderLeftWidth: 3,
+		borderLeftColor: '#2563EB',
+	},
+	historyIcon: {
+		width: 32,
+		height: 32,
+		borderRadius: 16,
+		alignItems: 'center',
+		justifyContent: 'center',
+	},
+	historyIconUser: {
+		backgroundColor: '#F1F5F9',
+	},
+	historyIconAssistant: {
+		backgroundColor: 'rgba(37,99,235,0.1)',
+	},
+	historyTextContainer: {
+		flex: 1,
+	},
+	historyRole: {
+		fontFamily: 'Inter_500Medium',
+		fontSize: 12,
+		color: '#0F172A',
+		marginBottom: 2,
+	},
+	historyMessage: {
+		fontFamily: 'Inter_400Regular',
+		fontSize: 13,
+		color: '#475569',
+	},
+	bottomContainer: {
+		paddingBottom: 80, // Tab bar height padding
 	},
 	chatContainer: {
 		flex: 1,

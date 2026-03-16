@@ -1,0 +1,70 @@
+npm warn exec The following package was not found and will be installed: serve@14.2.6
+ INFO  Accepting connections at http://localhost:3000
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 257 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /_expo/static/js/web/index-e508c27b1ab2cd3f67bc016186a1f5ad.js
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 11 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/300Light/Outfit_300Light.61ca2433c112de1e9b1e3e8369e66862.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/400Regular/Outfit_400Regular.5fc3fef1a1a55711c147d344132a468d.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/500Medium/Outfit_500Medium.3af2e072a31b85b3c0a55ede786b31ab.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/600SemiBold/Outfit_600SemiBold.fff3440ed39188f5d5bf85305e8b6be8.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/700Bold/Outfit_700Bold.91486df4e5279497efb060b0d3cc797b.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.51b6ad87261f18b6433ec52871ddfabc.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 6 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 7 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 7 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 7 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 6 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 14 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.137ab18bace28dd0bd83eb3b8ed2bc54.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.a5f35888d2da465de352e0dcfaf33324.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.6e237de4f1f413afa2fcc45c77ac343a.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 13 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 9 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 8 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.b4eb097d35f44ed943676fd56f6bdc51.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/700Bold/Outfit_700Bold.91486df4e5279497efb060b0d3cc797b.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.137ab18bace28dd0bd83eb3b8ed2bc54.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/300Light/Outfit_300Light.61ca2433c112de1e9b1e3e8369e66862.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.a5f35888d2da465de352e0dcfaf33324.ttf
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 304 in 2 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 304 in 2 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 304 in 2 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 304 in 2 ms
+ HTTP  3/16/2026 8:18:07 PM ::1 Returned 200 in 8 ms
+ HTTP  3/16/2026 8:18:08 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.6e237de4f1f413afa2fcc45c77ac343a.ttf
+ HTTP  3/16/2026 8:18:08 PM ::1 Returned 304 in 1 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /_expo/static/js/web/index-e508c27b1ab2cd3f67bc016186a1f5ad.js
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 1 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/300Light/Outfit_300Light.61ca2433c112de1e9b1e3e8369e66862.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/400Regular/Outfit_400Regular.5fc3fef1a1a55711c147d344132a468d.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/500Medium/Outfit_500Medium.3af2e072a31b85b3c0a55ede786b31ab.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/600SemiBold/Outfit_600SemiBold.fff3440ed39188f5d5bf85305e8b6be8.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/700Bold/Outfit_700Bold.91486df4e5279497efb060b0d3cc797b.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.51b6ad87261f18b6433ec52871ddfabc.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 3 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.137ab18bace28dd0bd83eb3b8ed2bc54.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 1 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.a5f35888d2da465de352e0dcfaf33324.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.6e237de4f1f413afa2fcc45c77ac343a.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 8 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 8 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts/Ionicons.b4eb097d35f44ed943676fd56f6bdc51.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 200 in 1 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/700Bold/Outfit_700Bold.91486df4e5279497efb060b0d3cc797b.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 304 in 1 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/500Medium/Inter_500Medium.137ab18bace28dd0bd83eb3b8ed2bc54.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/outfit/300Light/Outfit_300Light.61ca2433c112de1e9b1e3e8369e66862.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.a5f35888d2da465de352e0dcfaf33324.ttf
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 304 in 1 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 304 in 2 ms
+ HTTP  3/16/2026 8:19:04 PM ::1 Returned 304 in 2 ms
+ HTTP  3/16/2026 8:19:05 PM ::1 GET /assets/node_modules/@expo-google-fonts/inter/700Bold/Inter_700Bold.6e237de4f1f413afa2fcc45c77ac343a.ttf
+ HTTP  3/16/2026 8:19:05 PM ::1 Returned 304 in 1 ms
