@@ -24,4 +24,8 @@ bench_embed.py
 
 credentials.json
 token.json
+walkthrough.md
 
+*.db
+*.sqlite
+*.sqlite3
